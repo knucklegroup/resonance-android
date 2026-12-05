@@ -225,6 +225,23 @@ class SecureStore(context: Context) {
         prefs.edit().putString("wrapped_${username}_$period", value.toString()).apply()
     }
 
+    /** Cached MusicBrainz artist genres/country metadata keyed by normalized artist name. */
+    fun cachedArtistTags(normalizedArtist: String): JSONObject? {
+        val raw = prefs.getString("mb_artist_tags_cache", null) ?: return null
+        return runCatching { JSONObject(raw).optJSONObject(normalizedArtist) }.getOrNull()
+    }
+
+    fun saveArtistTags(entries: Map<String, JSONObject>) {
+        if (entries.isEmpty()) return
+        val existing = runCatching {
+            JSONObject(prefs.getString("mb_artist_tags_cache", "{}") ?: "{}")
+        }.getOrElse { JSONObject() }
+        entries.forEach { (key, value) -> existing.put(key, value) }
+        val keys = existing.keys().asSequence().toList()
+        if (keys.size > 200) keys.take(keys.size - 200).forEach(existing::remove)
+        prefs.edit().putString("mb_artist_tags_cache", existing.toString()).apply()
+    }
+
     /** Cached recommendation snapshot; shown immediately while the network refreshes. */
     fun cachedRecommendations(username: String): JSONObject? =
         prefs.getString("recommendations_$username", null)?.let { runCatching { JSONObject(it) }.getOrNull() }

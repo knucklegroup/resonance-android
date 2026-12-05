@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,7 +39,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PeopleAlt
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -64,14 +61,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,16 +81,11 @@ import app.resonance.ui.components.ArtworkImage
 import app.resonance.ui.components.DestinationTitle
 import app.resonance.ui.components.EmptyState
 import app.resonance.ui.components.InlineMessage
-import app.resonance.ui.components.PeriodSelector
-import app.resonance.ui.components.ResonanceCard
 import app.resonance.ui.components.SectionHeader
 import app.resonance.ui.components.SongDetailsSheet
-import app.resonance.ui.components.StatCell
 import app.resonance.ui.components.TrackRow
 import app.resonance.ui.components.formatCount
 import app.resonance.ui.components.formatListenTime
-import app.resonance.ui.components.formatMinutes
-import app.resonance.ui.components.memberSince
 import app.resonance.ui.resolveArtwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +98,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.NumberFormat
 import java.util.Locale
 
 private enum class CommunityPage {
@@ -119,27 +108,10 @@ private enum class CommunityPage {
 }
 
 private const val CommunityAvatarPrefix = "community-avatar|"
-private val ProfileBadgeColors = listOf(
-    Color(0xFFB99AFF),
-    Color(0xFFFF9A7A),
-    Color(0xFF71D9E7),
-    Color(0xFFFFCB67)
-)
 
 private data class CommunityFeedResponses(
     val feed: Result<List<JSONObject>>,
     val friends: Result<List<String>>
-)
-
-private data class PublicArtworkTarget(
-    val kind: String,
-    val cacheKey: String,
-    val name: String,
-    val artist: String,
-    val track: String?,
-    val album: String?,
-    val plays: Long,
-    val artwork: String?
 )
 
 private data class CommunityProfileResponses(
@@ -156,7 +128,7 @@ private data class CommunitySearchHit(
     val following: Boolean
 )
 
-private val CommunityPeriods = listOf(
+internal val CommunityPeriods = listOf(
     "week" to "Week",
     "month" to "Month",
     "year" to "Year",
@@ -184,15 +156,15 @@ fun CommunityScreen(
         ) {
             item {
                 DestinationTitle(
-                    title = "Community",
-                    subtitle = "Find listeners and share what you play."
+                    title = "Friends",
+                    subtitle = "Find friends and share what you play"
                 )
             }
             item {
                 EmptyState(
                     icon = Icons.Rounded.PeopleAlt,
-                    title = "Your listening circle starts here",
-                    body = "Sign in to find listeners, follow friends, and see their recent activity.",
+                    title = "Your friends circle starts here",
+                    body = "Sign in to find friends, follow people back, and see their recent activity.",
                     actionLabel = "Sign in",
                     onAction = onRequestLogin
                 )
@@ -226,11 +198,21 @@ fun CommunityScreen(
     var profileRecentScrobblesUnavailable by remember { mutableStateOf(false) }
     var profileRecentScrobblesError by remember { mutableStateOf<String?>(null) }
     var recap by remember { mutableStateOf<JSONObject?>(null) }
+    var selfRecap by remember { mutableStateOf<JSONObject?>(null) }
+    var selfRecapLoading by remember { mutableStateOf(false) }
+    var selfRecapError by remember { mutableStateOf<String?>(null) }
+    var friendTags by remember { mutableStateOf<FriendTagProfile?>(null) }
+    var selfTags by remember { mutableStateOf<FriendTagProfile?>(null) }
+    var tagsLoading by remember { mutableStateOf(false) }
     var profileArtworkUrls by remember(username) {
         mutableStateOf(emptyMap<String, String>())
     }
     var comparison by remember { mutableStateOf<JSONObject?>(null) }
     var period by rememberSaveable { mutableStateOf("month") }
+    var mainTab by rememberSaveable { mutableStateOf(FriendMainTab.STATS) }
+    var statsView by rememberSaveable { mutableStateOf(FriendStatsView.OVERALL) }
+    var scrobblesView by rememberSaveable { mutableStateOf(FriendScrobblesView.RECENT) }
+    var compareWithMe by rememberSaveable { mutableStateOf(true) }
     var searchUsername by rememberSaveable { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(emptyList<CommunitySearchHit>()) }
     var searchLoading by remember { mutableStateOf(false) }
@@ -272,8 +254,17 @@ fun CommunityScreen(
         profileRecentScrobblesUnavailable = false
         profileRecentScrobblesError = null
         recap = null
+        selfRecap = null
+        selfRecapLoading = false
+        selfRecapError = null
+        friendTags = null
+        selfTags = null
+        tagsLoading = false
         comparison = null
         profileArtworkUrls = emptyMap()
+        mainTab = FriendMainTab.STATS
+        statsView = FriendStatsView.OVERALL
+        scrobblesView = FriendScrobblesView.RECENT
         actionError = null
         relationshipError = null
         page = CommunityPage.PROFILE
@@ -452,6 +443,70 @@ fun CommunityScreen(
         }
     }
 
+    LaunchedEffect(page, username, viewedUsername, period, compareWithMe, refreshKey) {
+        if (
+            page != CommunityPage.PROFILE ||
+            !compareWithMe ||
+            viewedUsername.isBlank() ||
+            viewedUsername.equals(username, ignoreCase = true)
+        ) {
+            return@LaunchedEffect
+        }
+        val token = store.token() ?: return@LaunchedEffect
+        selfRecap = store.cachedWrapped(username, period)
+        selfRecapLoading = true
+        selfRecapError = null
+        val result = withContext(Dispatchers.IO) {
+            try {
+                Result.success(ResonanceApi().wrapped(token, username, period))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+        }
+        result.onSuccess {
+            selfRecap = it
+            store.saveWrapped(username, period, it)
+        }.onFailure {
+            if (selfRecap == null) {
+                selfRecapError = it.message ?: "Couldn't load your listening stats for comparison."
+            }
+        }
+        selfRecapLoading = false
+    }
+
+    LaunchedEffect(
+        page,
+        mainTab,
+        statsView,
+        compareWithMe,
+        recap,
+        selfRecap
+    ) {
+        if (
+            page != CommunityPage.PROFILE ||
+            mainTab != FriendMainTab.STATS ||
+            statsView == FriendStatsView.OVERALL
+        ) {
+            return@LaunchedEffect
+        }
+        val friendSnapshot = recap ?: return@LaunchedEffect
+        val needSelf = compareWithMe && !viewedUsername.equals(username, ignoreCase = true)
+        val selfSnapshot = if (needSelf) selfRecap else null
+        tagsLoading = true
+        val resolvedFriend = withContext(Dispatchers.IO) {
+            FriendTagEnricher.resolveTagProfile(friendSnapshot, store)
+        }
+        friendTags = resolvedFriend
+        if (selfSnapshot != null) {
+            selfTags = withContext(Dispatchers.IO) {
+                FriendTagEnricher.resolveTagProfile(selfSnapshot, store)
+            }
+        }
+        tagsLoading = false
+    }
+
     val feedArtworkTargets = remember(feed) {
         feed.mapNotNull { item ->
             val event = feedEvent(item)
@@ -481,7 +536,7 @@ fun CommunityScreen(
     }
     val commonArtistArtworkTargets = remember(sharedArtists, viewedUsername) {
         sharedArtists.take(12).map { artist ->
-            PublicArtworkTarget(
+            FriendArtworkTarget(
                 kind = "artists",
                 cacheKey = communityArtworkKey(viewedUsername, "artists", artist, artist),
                 name = artist,
@@ -620,10 +675,10 @@ fun CommunityScreen(
     }
 
     val title = when (page) {
-        CommunityPage.FEED -> "Community"
+        CommunityPage.FEED -> "Friends"
         CommunityPage.FOLLOWERS -> "Your followers"
         CommunityPage.FRIENDS -> "Your friends"
-        CommunityPage.PROFILE -> "Community"
+        CommunityPage.PROFILE -> "Friends"
     }
     val submitSearch: () -> Unit = {
         focusManager.clearFocus()
@@ -671,6 +726,118 @@ fun CommunityScreen(
         }
     }
 
+    if (page == CommunityPage.PROFILE) {
+        FriendProfileView(
+            profile = profile,
+            loading = loading,
+            error = error,
+            currentUsername = username,
+            currentAvatar = store.avatar(),
+            viewedUsername = viewedUsername,
+            following = following,
+            followingKnown = followingKnown,
+            actionLoading = actionLoading,
+            actionError = actionError,
+            relationshipError = relationshipError,
+            comparison = comparison,
+            comparisonError = comparisonError,
+            recap = recap,
+            recapError = recapError,
+            selfRecap = selfRecap,
+            selfRecapLoading = selfRecapLoading,
+            selfRecapError = selfRecapError,
+            friendTags = friendTags,
+            selfTags = selfTags,
+            tagsLoading = tagsLoading,
+            period = period,
+            onPeriodChange = {
+                friendTags = null
+                selfTags = null
+                period = it
+            },
+            periodOptions = CommunityPeriods,
+            compareWithMe = compareWithMe,
+            onCompareWithMeChange = { compareWithMe = it },
+            mainTab = mainTab,
+            onMainTabChange = { mainTab = it },
+            statsView = statsView,
+            onStatsViewChange = { statsView = it },
+            scrobblesView = scrobblesView,
+            onScrobblesViewChange = { scrobblesView = it },
+            nowPlaying = profileNowPlaying,
+            nowPlayingArtwork = profileNowPlaying
+                ?.toArtworkTarget()
+                ?.key
+                ?.let(feedArtworkUrls::get),
+            nowPlayingError = profileNowPlayingError,
+            recentScrobbles = profileRecentScrobbles,
+            recentScrobblesLoading = profileRecentScrobblesLoading,
+            recentScrobblesUnavailable = profileRecentScrobblesUnavailable,
+            recentScrobblesError = profileRecentScrobblesError,
+            topItems = profileArtworkTargets,
+            sharedArtists = sharedArtists,
+            commonArtistTargets = commonArtistArtworkTargets,
+            profileArtworkUrls = profileArtworkUrls,
+            recentArtworkUrls = feedArtworkUrls,
+            floatingBarBottomPadding = floatingBarBottomPadding,
+            isProfileActive = isActivePage,
+            onBack = { page = CommunityPage.FEED },
+            onRefresh = {
+                friendTags = null
+                selfTags = null
+                refreshKey++
+            },
+            onFollowToggle = {
+                val actionUsername = viewedUsername
+                val shouldFollow = !following
+                profileActionGeneration++
+                val actionGeneration = profileActionGeneration
+                actionLoading = true
+                actionError = null
+                scope.launch {
+                    val token = store.token()
+                    if (
+                        profileActionGeneration != actionGeneration ||
+                        !viewedUsername.equals(actionUsername, ignoreCase = true)
+                    ) {
+                        return@launch
+                    }
+                    if (token == null) {
+                        actionError = "Your session has expired. Sign in again."
+                        actionLoading = false
+                        return@launch
+                    }
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (shouldFollow) {
+                                ResonanceApi().follow(token, actionUsername)
+                            } else {
+                                ResonanceApi().unfollow(token, actionUsername)
+                            }
+                        }
+                    }
+                    if (
+                        profileActionGeneration != actionGeneration ||
+                        !viewedUsername.equals(actionUsername, ignoreCase = true)
+                    ) {
+                        return@launch
+                    }
+                    val failure = result.exceptionOrNull()
+                    if (failure != null) {
+                        actionError = failure.message ?: "Couldn't update follow status."
+                    } else {
+                        following = shouldFollow
+                        followingKnown = true
+                        actionError = null
+                        relationshipError = null
+                    }
+                    actionLoading = false
+                }
+            }
+        )
+        return
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -680,21 +847,17 @@ fun CommunityScreen(
             bottom = 28.dp + floatingBarBottomPadding
         ),
         verticalArrangement = Arrangement.spacedBy(
-            when (page) {
-                CommunityPage.FEED -> 10.dp
-                CommunityPage.PROFILE -> 8.dp
-                else -> 14.dp
-            }
+            if (page == CommunityPage.FEED) 10.dp else 14.dp
         )
     ) {
         item {
             DestinationTitle(
                 title = title,
                 subtitle = when (page) {
-                    CommunityPage.FEED -> "A listening circle, in motion"
+                    CommunityPage.FEED -> "Your circle of friends, in motion"
                     CommunityPage.FOLLOWERS -> "People following your profile"
                     CommunityPage.FRIENDS -> "People you follow who follow you back"
-                    CommunityPage.PROFILE -> "Listener profile · @$viewedUsername"
+                    CommunityPage.PROFILE -> "Friend profile · @$viewedUsername"
                 },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -702,7 +865,7 @@ fun CommunityScreen(
                             IconButton(onClick = { page = CommunityPage.FEED }) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back to community feed"
+                                    contentDescription = "Back to Friends"
                                 )
                             }
                         }
@@ -935,301 +1098,7 @@ fun CommunityScreen(
                     )
                 }
             }
-            CommunityPage.PROFILE -> {
-                if (loading && profile == null) {
-                    item {
-                        FriendProfileSkeleton(
-                            showTaste = !viewedUsername.equals(username, ignoreCase = true)
-                        )
-                    }
-                }
-                profile?.let { publicProfile ->
-                    item {
-                        BoxWithConstraints(
-                            Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            val heroArtwork = profileNowPlaying
-                                ?.toArtworkTarget()
-                                ?.key
-                                ?.let(feedArtworkUrls::get)
-                            PublicProfileHero(
-                                profile = publicProfile,
-                                nowPlaying = profileNowPlaying,
-                                nowPlayingArtwork = heroArtwork,
-                                isSelf = publicProfile.username.equals(username, ignoreCase = true),
-                                following = following,
-                                followingKnown = followingKnown,
-                                actionLoading = actionLoading,
-                                modifier = Modifier.requiredWidth(maxWidth + 40.dp),
-                                onNowPlayingClick = profileNowPlaying?.let { np ->
-                                    {
-                                        selectedSongJson = np.toString()
-                                        selectedSongArtwork = heroArtwork
-                                    }
-                                },
-                                onFollowToggle = {
-                                    val actionUsername = viewedUsername
-                                    val shouldFollow = !following
-                                    profileActionGeneration++
-                                    val actionGeneration = profileActionGeneration
-                                    actionLoading = true
-                                    actionError = null
-                                    scope.launch {
-                                        val token = store.token()
-                                        if (
-                                            profileActionGeneration != actionGeneration ||
-                                            !viewedUsername.equals(actionUsername, ignoreCase = true)
-                                        ) {
-                                            return@launch
-                                        }
-                                        if (token == null) {
-                                            actionError = "Your session has expired. Sign in again."
-                                            actionLoading = false
-                                            return@launch
-                                        }
-                                        val result = withContext(Dispatchers.IO) {
-                                            runCatching {
-                                                if (shouldFollow) {
-                                                    ResonanceApi().follow(token, actionUsername)
-                                                } else {
-                                                    ResonanceApi().unfollow(token, actionUsername)
-                                                }
-                                            }
-                                        }
-                                        if (
-                                            profileActionGeneration != actionGeneration ||
-                                            !viewedUsername.equals(actionUsername, ignoreCase = true)
-                                        ) {
-                                            return@launch
-                                        }
-                                        val failure = result.exceptionOrNull()
-                                        if (failure != null) {
-                                            actionError = failure.message ?: "Couldn't update follow status."
-                                        } else {
-                                            following = shouldFollow
-                                            followingKnown = true
-                                            actionError = null
-                                            relationshipError = null
-                                        }
-                                        actionLoading = false
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    if (profileNowPlayingError != null) {
-                        item { InlineMessage(profileNowPlayingError.orEmpty(), error = true) }
-                    }
-                    if (actionError != null) {
-                        item { InlineMessage(actionError ?: "", error = true) }
-                    }
-                    if (relationshipError != null) {
-                        item { InlineMessage(relationshipError ?: "", error = true) }
-                    }
-                    if (!publicProfile.username.equals(username, ignoreCase = true)) {
-                        item {
-                            ComparisonCard(
-                                data = comparison,
-                                loading = loading,
-                                hasError = comparisonError != null,
-                                currentUsername = username.orEmpty(),
-                                currentAvatar = store.avatar(),
-                                otherUsername = publicProfile.displayName ?: publicProfile.username,
-                                otherAvatar = publicProfile.avatar
-                            )
-                        }
-                        if (comparisonError != null && comparison != null) {
-                            item { InlineMessage(comparisonError ?: "", error = true) }
-                        }
-                    }
-                    item {
-                        SectionHeader(
-                            title = "Listening stats",
-                            supporting = "Public recap"
-                        )
-                    }
-                    item {
-                        PeriodSelector(
-                            options = CommunityPeriods,
-                            selected = period,
-                            onSelect = { period = it }
-                        )
-                    }
-                    if (recapError != null) {
-                        item { InlineMessage(recapError ?: "", error = true) }
-                    }
-                    if (loading && recap != null) {
-                        item {
-                            Text(
-                                "Refreshing stats…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    recap?.let { data ->
-                        item { PublicListeningStats(data) }
-                        if (sharedArtists.isNotEmpty()) {
-                            item {
-                                CommonArtistsSection(
-                                    artists = sharedArtists,
-                                    artworkTargets = commonArtistArtworkTargets,
-                                    artworkUrls = profileArtworkUrls
-                                )
-                            }
-                        }
-                    } ?: if (!loading && recapError == null) {
-                        item {
-                            InlineMessage(
-                                "No recap data is available for this period.",
-                                error = false
-                            )
-                        }
-                    } else {
-                        Unit
-                    }
-                    if (!publicProfile.username.equals(username, ignoreCase = true)) {
-                        item {
-                            SectionHeader(
-                                title = "Recent scrobbles",
-                                supporting = "Latest listens"
-                            )
-                        }
-                        if (profileRecentScrobblesLoading) {
-                            item {
-                                Text(
-                                    "Loading recent scrobbles…",
-                                    Modifier.padding(vertical = 2.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else if (profileRecentScrobblesError != null) {
-                            item {
-                                InlineMessage(
-                                    profileRecentScrobblesError.orEmpty(),
-                                    error = true
-                                )
-                            }
-                        } else if (profileRecentScrobblesUnavailable) {
-                            item {
-                                Text(
-                                    "Recent scrobbles aren't shared with you.",
-                                    Modifier.padding(vertical = 2.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else if (profileRecentScrobbles.isEmpty()) {
-                            item {
-                                Text(
-                                    "No recent scrobbles yet.",
-                                    Modifier.padding(vertical = 2.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else {
-                            itemsIndexed(
-                                profileRecentScrobbles,
-                                key = { index, item ->
-                                    item.optString("id").ifBlank {
-                                        "profile-listen-$index-${feedEvent(item).firstText("listened_at", "timestamp")}"
-                                    }
-                                }
-                            ) { index, item ->
-                                val event = feedEvent(item)
-                                val artist = event.firstText("artist").ifBlank { "Unknown artist" }
-                                val track = event.firstText("track", "title").ifBlank { "Unknown track" }
-                                val album = event.firstText("album").takeIf(String::isNotBlank)
-                                val timestamp = event.firstText("listened_at", "created_at", "timestamp")
-                                val directArtwork = event.firstText(
-                                    "artwork",
-                                    "artwork_url",
-                                    "cover",
-                                    "cover_url",
-                                    "image"
-                                ).takeIf(String::isCommunityArtwork)
-                                val rowArtwork = directArtwork ?: feedArtworkUrls[artworkKey(artist, track)]
-                                TrackRow(
-                                    track = track,
-                                    artist = artist,
-                                    album = album,
-                                    artwork = rowArtwork,
-                                    trailing = timestamp.takeIf(String::isNotBlank)?.let(::formatListenTime),
-                                    showDivider = index < profileRecentScrobbles.lastIndex,
-                                    onClick = if (artist != "Unknown artist" && track != "Unknown track") {
-                                        {
-                                            selectedSongJson = event.toString()
-                                            selectedSongArtwork = rowArtwork
-                                        }
-                                    } else null
-                                )
-                            }
-                        }
-                    }
-                    recap?.let {
-                        val topArtists = profileArtworkTargets.filter { it.kind == "artists" }
-                        val topAlbums = profileArtworkTargets.filter { it.kind == "albums" }
-                        if (topArtists.isNotEmpty()) {
-                            item {
-                                PublicTopList(
-                                    title = "Top artists",
-                                    items = topArtists,
-                                    artworkUrls = profileArtworkUrls,
-                                    sharedArtists = sharedArtists
-                                )
-                            }
-                        }
-                        if (topAlbums.isNotEmpty()) {
-                            item {
-                                PublicTopList(
-                                    title = "Top albums",
-                                    items = topAlbums,
-                                    artworkUrls = profileArtworkUrls,
-                                    sharedArtists = sharedArtists
-                                )
-                            }
-                        }
-                    }
-                    val topTracks = profileArtworkTargets.filter { it.kind == "tracks" }
-                    if (topTracks.isNotEmpty()) {
-                        item {
-                            PublicTopList(
-                                title = "Top tracks",
-                                items = topTracks,
-                                artworkUrls = profileArtworkUrls,
-                                sharedArtists = sharedArtists,
-                                onTrackClick = { target, artwork ->
-                                    if (target.artist.isNotBlank() && target.name.isNotBlank()) {
-                                        val payload = JSONObject()
-                                            .put("track", target.name)
-                                            .put("artist", target.artist)
-                                        if (!target.album.isNullOrBlank()) {
-                                            payload.put("album", target.album)
-                                        }
-                                        selectedSongJson = payload.toString()
-                                        selectedSongArtwork = artwork
-                                    }
-                                }
-                            )
-                        }
-                    }
-                } ?: if (!loading && error == null) {
-                    item {
-                        EmptyState(
-                            icon = Icons.Rounded.Person,
-                            title = "Profile unavailable",
-                            body = "Check the username and try again.",
-                            actionLabel = "Try again",
-                            onAction = { refreshKey++ }
-                        )
-                    }
-                } else {
-                    Unit
-                }
-            }
+            CommunityPage.PROFILE -> Unit
         }
     }
 
@@ -1524,118 +1393,60 @@ private fun communityAvatarKey(username: String): String =
     "$CommunityAvatarPrefix${username.lowercase(Locale.ROOT)}"
 
 @Composable
-private fun FriendProfileSkeleton(showTaste: Boolean) {
+internal fun FriendProfileSkeleton(showTaste: Boolean) {
     val pulse = rememberProfileSkeletonPulse()
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(260.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            ProfileSkeletonShape(Modifier.fillMaxSize(), pulse, RoundedCornerShape(24.dp))
-            Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                ProfileSkeletonShape(Modifier.fillMaxWidth(0.65f).height(31.dp), pulse)
-                ProfileSkeletonShape(Modifier.fillMaxWidth(0.48f).height(14.dp), pulse)
-                ProfileSkeletonShape(
-                    Modifier.width(112.dp).height(38.dp),
-                    pulse,
-                    RoundedCornerShape(50)
-                )
-            }
+            ProfileSkeletonShape(Modifier.size(76.dp), pulse, CircleShape)
+            ProfileSkeletonShape(Modifier.width(108.dp).height(44.dp), pulse, RoundedCornerShape(22.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ProfileSkeletonShape(Modifier.fillMaxWidth(0.5f).height(26.dp), pulse)
+            ProfileSkeletonShape(Modifier.fillMaxWidth(0.62f).height(14.dp), pulse)
         }
 
         if (showTaste) {
-            ResonanceCard(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
             ) {
                 Row(
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ProfileSkeletonShape(Modifier.size(44.dp), pulse, CircleShape)
+                    ProfileSkeletonShape(Modifier.width(62.dp).height(36.dp), pulse, RoundedCornerShape(18.dp))
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.58f).height(20.dp), pulse)
-                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.88f).height(14.dp), pulse)
+                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.55f).height(16.dp), pulse)
+                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.75f).height(12.dp), pulse)
                     }
-                }
-                repeat(2) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ProfileSkeletonShape(Modifier.weight(0.42f).height(14.dp), pulse)
-                        ProfileSkeletonShape(Modifier.weight(0.58f).height(14.dp), pulse)
-                    }
+                    ProfileSkeletonShape(Modifier.width(38.dp).height(34.dp), pulse)
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader(title = "Listening stats")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(4) {
-                    ProfileSkeletonShape(
-                        Modifier.weight(1f).height(34.dp),
-                        pulse,
-                        RoundedCornerShape(50)
-                    )
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(3) {
+                ProfileSkeletonShape(Modifier.weight(1f).height(38.dp), pulse, RoundedCornerShape(10.dp))
             }
         }
 
-        ResonanceCard(contentPadding = PaddingValues(17.dp)) {
-            repeat(2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    repeat(3) {
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ProfileSkeletonShape(Modifier.fillMaxWidth(0.62f).height(19.dp), pulse)
-                            ProfileSkeletonShape(Modifier.fillMaxWidth(0.82f).height(13.dp), pulse)
-                        }
-                    }
-                }
-                if (it == 0) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                    )
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(4) {
+                ProfileSkeletonShape(Modifier.weight(1f).height(34.dp), pulse, RoundedCornerShape(17.dp))
             }
         }
 
-        repeat(2) { listIndex ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SectionHeader(title = if (listIndex == 0) "Top artists" else "Top tracks")
-                repeat(2) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ProfileSkeletonShape(Modifier.size(48.dp), pulse, RoundedCornerShape(8.dp))
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            ProfileSkeletonShape(Modifier.fillMaxWidth(0.66f).height(17.dp), pulse)
-                            ProfileSkeletonShape(Modifier.fillMaxWidth(0.43f).height(13.dp), pulse)
-                        }
-                    }
-                }
-            }
-        }
+        ProfileSkeletonShape(Modifier.fillMaxWidth().height(212.dp), pulse, RoundedCornerShape(16.dp))
     }
 }
 
@@ -1671,398 +1482,10 @@ private fun ProfileSkeletonShape(
     )
 }
 
-@Composable
-private fun PublicProfileHero(
-    profile: ResonanceApi.Profile,
-    nowPlaying: JSONObject?,
-    nowPlayingArtwork: String?,
-    isSelf: Boolean,
-    following: Boolean,
-    followingKnown: Boolean,
-    actionLoading: Boolean,
-    modifier: Modifier = Modifier,
-    onNowPlayingClick: (() -> Unit)? = null,
-    onFollowToggle: () -> Unit
-) {
-    val member = memberSince(profile.createdAt)?.removePrefix("Member since ")
-    val nowPlayingTrack = nowPlaying?.optString("track")
-        ?.takeIf { it.isNotBlank() && it != "null" }
-    val nowPlayingArtist = nowPlaying?.optString("artist")
-        ?.takeIf { it.isNotBlank() && it != "null" }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(336.dp)
-    ) {
-        if (profile.avatar.isNullOrBlank()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.tertiaryContainer,
-                                MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
-                    )
-            )
-            Avatar(
-                image = null,
-                name = profile.displayName ?: profile.username,
-                modifier = Modifier.align(Alignment.Center),
-                size = 120.dp
-            )
-        } else {
-            ArtworkImage(
-                model = profile.avatar,
-                contentDescription = "${profile.displayName ?: profile.username} profile photo",
-                modifier = Modifier.fillMaxSize(),
-                cornerRadius = 0.dp
-            )
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
-                    )
-                )
-        )
-        Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                profile.displayName ?: profile.username,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                buildList {
-                    profile.scrobbleCount?.let { add("${formatCount(it)} scrobbles") }
-                    member?.let { add("Member since $it") }
-                }.joinToString(" · ").ifBlank { "@${profile.username}" },
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.88f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (nowPlayingTrack != null && nowPlayingArtist != null) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.48f))
-                        .then(if (onNowPlayingClick != null) Modifier.clickable(onClick = onNowPlayingClick) else Modifier)
-                        .padding(9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ArtworkImage(
-                        model = nowPlayingArtwork,
-                        contentDescription = "Artwork for $nowPlayingTrack by $nowPlayingArtist",
-                        modifier = Modifier.size(44.dp),
-                        cornerRadius = 8.dp
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            "Now playing",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF9DE5CE)
-                        )
-                        Text(
-                            nowPlayingTrack,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            nowPlayingArtist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            if (profile.isAdmin) {
-                Text(
-                    "Resonance administrator",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f)
-                )
-            }
-            if (!isSelf && followingKnown) {
-                if (following) {
-                    OutlinedButton(
-                        onClick = onFollowToggle,
-                        enabled = !actionLoading,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            Color.White.copy(alpha = 0.72f)
-                        )
-                    ) {
-                        if (actionLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text("Following")
-                    }
-                } else {
-                    Button(
-                        onClick = onFollowToggle,
-                        enabled = !actionLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
-                        )
-                    ) {
-                        if (actionLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.Black
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text("Follow")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PublicListeningStats(data: JSONObject) {
-    val plays = data.optLong("total_plays", 0L)
-    val minutes = data.optLong("minutes", 0L)
-    val artists = data.optLong("total_artists", 0L)
-    val tracks = data.optLong("total_tracks", 0L)
-    val albums = data.optLong("total_albums", 0L)
-    val days = data.optLong("days_active", 0L)
-    val streak = data.optLong("streak_days", 0L)
-    val newArtists = data.optInt("new_artists", 0)
-    val average = data.optDouble("avg_daily_plays", 0.0)
-
-    ResonanceCard(contentPadding = PaddingValues(17.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatCell(formatCount(plays), "Plays", Modifier.weight(1f))
-            StatCell(formatMinutes(minutes), "Listening", Modifier.weight(1f))
-            StatCell(formatCount(days), "Active days", Modifier.weight(1f))
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatCell(formatCount(artists), "Artists", Modifier.weight(1f))
-            StatCell(formatCount(tracks), "Tracks", Modifier.weight(1f))
-            StatCell(formatCount(albums), "Albums", Modifier.weight(1f))
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-        Text(
-            "$streak-day streak · $newArtists new artists · ${String.format(Locale.getDefault(), "%.1f", average)} plays/day",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun PublicTopList(
-    title: String,
-    items: List<PublicArtworkTarget>,
-    artworkUrls: Map<String, String>,
-    sharedArtists: List<String>,
-    onTrackClick: ((PublicArtworkTarget, String?) -> Unit)? = null
-) {
-    SectionHeader(title)
-    Column {
-        items.forEachIndexed { index, item ->
-            val accent = ProfileBadgeColors[index % ProfileBadgeColors.size]
-            val isArtist = item.kind == "artists"
-            val isTrack = item.kind == "tracks"
-            val resolvedArtwork = item.artwork ?: artworkUrls[item.cacheKey]
-            val isMatched = isArtist &&
-                sharedArtists.any { it.equals(item.name.trim(), ignoreCase = true) }
-            val supportingText = if (isArtist) {
-                if (isMatched) {
-                    item.plays.takeIf { it > 0L }?.let { "${formatCount(it)} plays" }.orEmpty()
-                } else {
-                    ""
-                }
-            } else {
-                listOfNotNull(
-                    item.artist.takeIf(String::isNotBlank),
-                    item.album?.takeIf(String::isNotBlank)
-                ).joinToString(" · ")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (isTrack && onTrackClick != null && item.artist.isNotBlank()) {
-                            Modifier.clickable { onTrackClick(item, resolvedArtwork) }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(24.dp),
-                    shape = CircleShape,
-                    color = accent.copy(alpha = 0.18f),
-                    contentColor = accent
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "${index + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                ArtworkImage(
-                    model = resolvedArtwork,
-                    contentDescription = "Artwork for ${item.name}",
-                    modifier = Modifier.size(52.dp),
-                    cornerRadius = if (isArtist) 26.dp else 8.dp
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (supportingText.isNotBlank()) {
-                        Text(
-                            text = supportingText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                if (isMatched) {
-                    ColorBadge("Match", accent)
-                } else if (item.plays > 0L) {
-                    ColorBadge("${formatCount(item.plays)} plays", accent)
-                }
-            }
-            if (index < items.lastIndex) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorBadge(text: String, color: Color) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.16f),
-        contentColor = color
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun CommonArtistsSection(
-    artists: List<String>,
-    artworkTargets: List<PublicArtworkTarget>,
-    artworkUrls: Map<String, String>
-) {
-    val targetsByName = remember(artworkTargets) {
-        artworkTargets
-            .filter { it.kind == "artists" }
-            .associateBy { it.name.lowercase(Locale.ROOT) }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionHeader(title = "Common artists")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            itemsIndexed(
-                artists.take(12),
-                key = { _, artist -> artist.lowercase(Locale.ROOT) }
-            ) { index, artist ->
-                val target = targetsByName[artist.lowercase(Locale.ROOT)]
-                val accent = ProfileBadgeColors[index % ProfileBadgeColors.size]
-                val artwork = target?.artwork ?: target?.let { artworkUrls[it.cacheKey] }
-                Column(
-                    Modifier.width(132.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (!artwork.isNullOrBlank()) {
-                        ArtworkImage(
-                            model = artwork,
-                            contentDescription = "Artwork for $artist",
-                            modifier = Modifier.size(108.dp),
-                            cornerRadius = 31.dp
-                        )
-                    } else {
-                        Surface(
-                            modifier = Modifier.size(108.dp),
-                            shape = CircleShape,
-                            color = accent.copy(alpha = 0.18f),
-                            contentColor = accent
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = artist.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty(),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = artist,
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun publicArtworkTargets(
+internal fun publicArtworkTargets(
     recap: JSONObject,
     profileUsername: String
-): List<PublicArtworkTarget> = buildList {
+): List<FriendArtworkTarget> = buildList {
     val collections = listOf(
         "artists" to "top_artists",
         "tracks" to "top_tracks",
@@ -2107,7 +1530,7 @@ private fun publicArtworkTargets(
             )?.takeIf(String::isCommunityArtwork)
             val cacheKey = communityArtworkKey(profileUsername, kind, name, artist)
             add(
-                PublicArtworkTarget(
+                FriendArtworkTarget(
                     kind = kind,
                     cacheKey = cacheKey,
                     name = name,
@@ -2122,7 +1545,7 @@ private fun publicArtworkTargets(
     }
 }.distinctBy { it.cacheKey }
 
-private fun communityArtworkKey(
+internal fun communityArtworkKey(
     profileUsername: String,
     kind: String,
     name: String,
@@ -2130,112 +1553,8 @@ private fun communityArtworkKey(
 ): String =
     "community|$profileUsername|$kind|${name.lowercase(Locale.ROOT)}|${artist.lowercase(Locale.ROOT)}"
 
-private fun String.isCommunityArtwork(): Boolean =
+internal fun String.isCommunityArtwork(): Boolean =
     startsWith("http", ignoreCase = true) || startsWith("data:image/", ignoreCase = true)
-
-@Composable
-private fun ComparisonCard(
-    data: JSONObject?,
-    loading: Boolean,
-    hasError: Boolean,
-    currentUsername: String,
-    currentAvatar: String?,
-    otherUsername: String,
-    otherAvatar: String?
-) {
-    val badges = remember(data?.toString()) { comparisonBadges(data) }
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
-        contentColor = colors.onSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(72.dp).height(48.dp)) {
-                    Avatar(
-                        image = currentAvatar,
-                        name = currentUsername,
-                        modifier = Modifier.align(Alignment.CenterStart),
-                        size = 44.dp
-                    )
-                    Avatar(
-                        image = otherAvatar,
-                        name = otherUsername,
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        size = 44.dp
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        "Taste overlap",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    )
-                    Text(
-                        "$currentUsername · $otherUsername",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            when {
-                badges.isNotEmpty() -> {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        badges.forEach { (kind, label) ->
-                            ColorBadge(
-                                text = label,
-                                color = when (kind) {
-                                    "rating" -> ProfileBadgeColors[0]
-                                    "shared" -> ProfileBadgeColors[1]
-                                    "compatibility" -> ProfileBadgeColors[2]
-                                    else -> ProfileBadgeColors[3]
-                                }
-                            )
-                        }
-                    }
-                }
-                loading -> {
-                    val pulse = rememberProfileSkeletonPulse()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(3) {
-                            ProfileSkeletonShape(
-                                Modifier.weight(1f).height(27.dp),
-                                pulse,
-                                RoundedCornerShape(50)
-                            )
-                        }
-                    }
-                }
-                hasError -> Text(
-                    "Taste overlap couldn’t be loaded.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-                else -> Text(
-                    "No shared listening details yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
 
 private fun parseSocialUsernames(response: JSONObject, section: String): List<String> {
     val nested = response.optJSONObject("data")
@@ -2349,77 +1668,4 @@ private fun sharedArtistNames(data: JSONObject?): List<String> {
 
     visit(data, 0)
     return names.distinctBy { it.lowercase(Locale.ROOT) }
-}
-
-private fun comparisonBadges(data: JSONObject?): List<Pair<String, String>> {
-    if (data == null) return emptyList()
-    val priorities = mapOf(
-        "rating" to 0,
-        "shared" to 1,
-        "compatibility" to 2,
-        "coverage" to 3,
-        "score" to 4
-    )
-    return comparisonFacts(data).mapNotNull { (label, value) ->
-        when {
-            label.contains("rating", ignoreCase = true) ->
-                Triple("rating", "Rating · $value", priorities.getValue("rating"))
-            label.contains("shared count", ignoreCase = true) ->
-                Triple("shared", "$value shared", priorities.getValue("shared"))
-            label.contains("compatibility", ignoreCase = true) ->
-                Triple("compatibility", "Compat · $value", priorities.getValue("compatibility"))
-            label.contains("coverage", ignoreCase = true) ->
-                Triple("coverage", "Coverage · $value", priorities.getValue("coverage"))
-            label.equals("score", ignoreCase = true) ->
-                Triple("score", "Score · $value", priorities.getValue("score"))
-            else -> null
-        }
-    }.distinctBy { it.first }
-        .sortedBy { it.third }
-        .take(3)
-        .map { it.first to it.second }
-}
-
-private fun comparisonFacts(data: JSONObject): List<Pair<String, String>> {
-    val facts = mutableListOf<Pair<String, String>>()
-    val identityFields = setOf("user", "other", "username", "user_name", "other_user")
-
-    fun append(source: JSONObject, prefix: String, depth: Int) {
-        val keys = source.keys()
-        while (keys.hasNext() && facts.size < 12) {
-            val key = keys.next()
-            if (key.lowercase(Locale.ROOT) in identityFields) continue
-            val value = source.opt(key)
-            val fieldLabel = when (key.lowercase(Locale.ROOT)) {
-                "artists_user" -> "Your artists"
-                "artists_other" -> "Their artists"
-                "shared_artist_stats" -> "Shared artists"
-                else -> key.replace('_', ' ').replaceFirstChar(Char::uppercase)
-            }
-            val label = listOf(prefix, fieldLabel).filter(String::isNotBlank).joinToString(" · ")
-            when (value) {
-                is JSONObject -> if (depth < 2) append(value, label, depth + 1)
-                is JSONArray -> {
-                    val names = (0 until minOf(value.length(), 4)).mapNotNull { index ->
-                        val entry = value.opt(index)
-                        when (entry) {
-                            is JSONObject -> entry.firstText("artist", "name", "label")
-                                .takeIf(String::isNotBlank)
-                            is String -> entry.takeIf(String::isNotBlank)
-                            else -> null
-                        }
-                    }
-                    val summary = if (names.isNotEmpty()) names.joinToString(", ")
-                    else "${value.length()} items"
-                    if (value.length() > 0) facts += label to summary
-                }
-                is Number -> facts += label to NumberFormat.getNumberInstance(Locale.getDefault()).format(value)
-                is String -> if (value.isNotBlank() && value != "null") facts += label to value
-                is Boolean -> facts += label to value.toString()
-            }
-        }
-    }
-
-    append(data, "", 0)
-    return facts
 }

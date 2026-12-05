@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BlurOn
@@ -150,7 +151,8 @@ fun ProfileScreen(
     onCheckForUpdates: () -> Unit,
     onOpenRelease: (String) -> Unit,
     onRefreshProfile: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var shareNowPlaying by remember(username) { mutableStateOf(store.shareNowPlaying()) }
@@ -242,8 +244,22 @@ fun ProfileScreen(
         ) {
             item {
                 DestinationTitle(
-                    title = "Profile",
-                    subtitle = if (username == null) "Connect your listening archive" else "Your Resonance account"
+                    title = if (onBack != null) "Settings" else "Profile",
+                    subtitle = when {
+                        username == null -> "Connect your listening archive"
+                        onBack != null -> "Account, scrobbling, and appearance"
+                        else -> "Your Resonance account"
+                    },
+                    trailing = onBack?.let { backAction ->
+                        {
+                            IconButton(onClick = backAction) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back to profile"
+                                )
+                            }
+                        }
+                    }
                 )
             }
 
