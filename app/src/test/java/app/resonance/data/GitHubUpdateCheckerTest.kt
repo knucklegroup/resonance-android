@@ -31,4 +31,22 @@ class GitHubUpdateCheckerTest {
     fun rejectsNonNumericReleaseTags() {
         GitHubUpdateChecker.isNewerVersion("v1.2.0-beta", "1.1.0")
     }
+
+    @Test
+    fun picksFirstApkAssetUrl() {
+        assertTrue(
+            GitHubUpdateChecker.firstApkAssetUrl(
+                listOf(
+                    "notes.txt" to "https://example.com/notes.txt",
+                    "resonance-1.1.8.apk" to "https://example.com/app.apk",
+                )
+            ) == "https://example.com/app.apk"
+        )
+        assertTrue(
+            GitHubUpdateChecker.firstApkAssetUrl(
+                listOf("notes.txt" to "https://example.com/notes.txt")
+            ) == null
+        )
+        assertTrue(GitHubUpdateChecker.firstApkAssetUrl(emptyList()) == null)
+    }
 }

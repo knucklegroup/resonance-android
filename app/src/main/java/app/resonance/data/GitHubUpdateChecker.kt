@@ -1,5 +1,15 @@
 package app.resonance.data
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.math.BigInteger
 import java.net.URI
@@ -10,7 +20,7 @@ import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
 
-data class AppUpdate(val version: String, val releasePageUrl: String)
+data class AppUpdate(val version: String, val releasePageUrl: String, val apkUrl: String? = null)
 
 sealed interface AppUpdateStatus {
     data object Idle : AppUpdateStatus
@@ -53,8 +63,90 @@ object GitHubUpdateChecker {
                 throw IOException("GitHub returned invalid release metadata")
             }
             if (!isNewerVersion(tag, currentVersion)) return null
-            return AppUpdate(tag.removePrefix("v"), releasePageUrl)
+            val assetArray = payload.optJSONArray("assets")
+            val assetPairs = (0 until (assetArray?.length() ?: 0)).mapNotNull { i ->
+                val asset = assetArray?.optJSONObject(i) ?: return@mapNotNull null
+                asset.optString("name") to asset.optString("browser_download_url")
+            }
+            return AppUpdate(
+                version = tag.removePrefix("v"),
+                releasePageUrl = releasePageUrl,
+                apkUrl = firstApkAssetUrl(assetPairs),
+            )
         }
+    }
+
+    /**
+     * First `.apk` asset download URL, or null. Pure for tests — callers map
+     * the JSON asset array to (name, download-url) pairs.
+     */
+    internal fun firstApkAssetUrl(assets: List<Pair<String, String>>): String? {
+        for ((name, url) in assets) {
+            if (url.isNotBlank() && name.endsWith(".apk", ignoreCase = true)) {
+                return url
+            }
+        }
+        return null
+    }
+
+    /** Download the APK into private cache, reporting 0–100 progress. Null on any failure. */
+    suspend fun downloadApk(
+        context: Context,
+        url: String,
+        onProgress: (Int) -> Unit = {},
+    ): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body ?: return@withContext null
+                val total = body.contentLength()
+                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val out = File(dir, "resonance-update.apk")
+                if (out.exists()) out.delete()
+                body.byteStream().use { input ->
+                    out.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        var done = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            if (total > 0) onProgress(((done * 100) / total).toInt().coerceIn(0, 100))
+                        }
+                    }
+                }
+                out.takeIf { it.exists() && it.length() > 0 }
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * Hand a downloaded APK to the system installer. When install permission
+     * is not yet granted, opens this app's install-sources settings instead.
+     */
+    fun installApk(context: Context, apk: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        }
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apk,
+        )
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
     }
 
     internal fun isNewerVersion(latest: String, current: String): Boolean {

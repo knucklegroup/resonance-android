@@ -344,6 +344,7 @@ fun HomeScreen(
                 )
             }
 
+
             if (username == null) {
                 item { WelcomePanel(onRequestLogin) }
                 item { WelcomeFeatures() }

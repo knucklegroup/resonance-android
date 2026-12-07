@@ -65,10 +65,15 @@ class MainActivity : ComponentActivity() {
                 updateStatus = latest?.let(AppUpdateStatus::Available) ?: AppUpdateStatus.UpToDate
                 val editor = updatePreferences.edit()
                 if (latest == null) {
-                    editor.remove(UPDATE_VERSION_KEY).remove(UPDATE_URL_KEY)
+                    editor.remove(UPDATE_VERSION_KEY).remove(UPDATE_URL_KEY).remove(UPDATE_APK_URL_KEY)
                 } else {
                     editor.putString(UPDATE_VERSION_KEY, latest.version)
                         .putString(UPDATE_URL_KEY, latest.releasePageUrl)
+                    if (latest.apkUrl != null) {
+                        editor.putString(UPDATE_APK_URL_KEY, latest.apkUrl)
+                    } else {
+                        editor.remove(UPDATE_APK_URL_KEY)
+                    }
                 }
                 editor.apply()
                 completed = true
@@ -279,6 +284,7 @@ class MainActivity : ComponentActivity() {
         private const val LAST_UPDATE_CHECK_KEY = "last_check_at_ms"
         private const val UPDATE_VERSION_KEY = "latest_version"
         private const val UPDATE_URL_KEY = "latest_release_url"
+        private const val UPDATE_APK_URL_KEY = "latest_apk_url"
         private const val UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1_000L
     }
 
@@ -292,11 +298,19 @@ class MainActivity : ComponentActivity() {
             false
         }
         if (releaseUrl == null || !GitHubUpdateChecker.isOfficialReleasePage(releaseUrl) || !isNewer) {
-            preferences.edit().remove(UPDATE_VERSION_KEY).remove(UPDATE_URL_KEY).apply()
+            preferences.edit()
+                .remove(UPDATE_VERSION_KEY)
+                .remove(UPDATE_URL_KEY)
+                .remove(UPDATE_APK_URL_KEY)
+                .apply()
             return
         }
         updateStatus = AppUpdateStatus.Available(
-            AppUpdate(version, releaseUrl)
+            AppUpdate(
+                version = version,
+                releasePageUrl = releaseUrl,
+                apkUrl = preferences.getString(UPDATE_APK_URL_KEY, null)?.takeIf { it.isNotBlank() },
+            )
         )
     }
 }

@@ -75,8 +75,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,9 +90,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.resonance.BuildConfig
 import app.resonance.data.AppUpdateStatus
+import app.resonance.data.GitHubUpdateChecker
 import app.resonance.data.ResonanceApi
 import app.resonance.data.ResonanceServer
 import app.resonance.data.SecureStore
@@ -748,6 +752,10 @@ private fun AboutCard(
     onOpenRelease: (String) -> Unit
 ) {
     val availableUpdate = (updateStatus as? AppUpdateStatus.Available)?.update
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var downloadProgress by remember { mutableIntStateOf(-1) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader("About")
         ResonanceCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 5.dp)) {
@@ -780,6 +788,41 @@ private fun AboutCard(
                     { onOpenRelease(availableUpdate.releasePageUrl) }
                 }
             )
+            val apkUrl = availableUpdate?.apkUrl
+            if (apkUrl != null) {
+                if (downloadProgress >= 0) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (downloadError != null) {
+                    Text(text = downloadError!!, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = {
+                        if (downloadProgress >= 0) return@Button
+                        downloadError = null
+                        downloadProgress = 0
+                        scope.launch {
+                            val apk = GitHubUpdateChecker.downloadApk(context, apkUrl) {
+                                downloadProgress = it
+                            }
+                            if (apk == null) {
+                                downloadError = "Download failed — try again"
+                                downloadProgress = -1
+                            } else {
+                                downloadProgress = -1
+                                runCatching { GitHubUpdateChecker.installApk(context, apk) }
+                                    .onFailure {
+                                        downloadError = it.message ?: "Could not open installer"
+                                    }
+                            }
+                        }
+                    },
+                    enabled = downloadProgress < 0,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (downloadProgress >= 0) "Downloading… $downloadProgress%" else "Download & install")
+                }
+            }
         }
     }
 }
