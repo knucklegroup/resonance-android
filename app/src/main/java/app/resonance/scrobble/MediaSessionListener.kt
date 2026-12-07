@@ -136,6 +136,11 @@ class MediaSessionListener : NotificationListenerService() {
             return true
         }
 
+        override fun updateQueuedDuration(id: String, durationMs: Long): Boolean {
+            if (store.token().isNullOrBlank()) return false
+            return store.updateDuration(id, durationMs)
+        }
+
         override fun schedulePositionPoll(delayMs: Long) {
             handler.removeCallbacks(positionPoll)
             handler.postDelayed(positionPoll, delayMs)

@@ -1,5 +1,6 @@
 package app.resonance.scrobble
 
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 internal data class SavedTrackerState(
@@ -27,6 +28,13 @@ internal interface SessionEngineHost {
         source: String,
         durationMs: Long?
     ): Boolean
+
+    /**
+     * Refresh the queued listen's played duration once more playback accrues
+     * after it was enqueued (threshold fires mid-track; the final total is
+     * only known at track end). The server scores completion from this.
+     */
+    fun updateQueuedDuration(id: String, durationMs: Long): Boolean
 
     fun schedulePositionPoll(delayMs: Long)
     fun cancelPositionPoll()
@@ -128,6 +136,7 @@ internal class ScrobbleSessionEngine(
             if (currentKey != null) {
                 progress.pause(now)
                 enqueueCurrentTrackIfEligible(now)
+                refreshQueuedDuration(now)
             }
             currentArtist = snapshot.artist
             currentTitle = snapshot.title
@@ -197,6 +206,7 @@ internal class ScrobbleSessionEngine(
         // Flush the completed cycle before starting the new repeat cycle.
         progress.pause(nowElapsedMs)
         enqueueCurrentTrackIfEligible(nowElapsedMs)
+        refreshQueuedDuration(nowElapsedMs)
         progress.accumulatedMs = 0L
         progress.playingSinceElapsedMs = null
         progress.start(nowElapsedMs)
@@ -211,6 +221,7 @@ internal class ScrobbleSessionEngine(
         host.cancelWatchdog()
         if (currentKey != null) {
             enqueueCurrentTrackIfEligible(nowElapsedMs)
+            refreshQueuedDuration(nowElapsedMs)
             persistCheckpoint(lastPlaybackPositionMs, nowElapsedMs)
         }
         host.onClearNowPlaying()
@@ -223,6 +234,7 @@ internal class ScrobbleSessionEngine(
         host.cancelWatchdog()
         if (currentKey != null) {
             enqueueCurrentTrackIfEligible(nowElapsedMs)
+            refreshQueuedDuration(nowElapsedMs)
         }
         currentKey = null
         progress.accumulatedMs = 0L
@@ -267,18 +279,34 @@ internal class ScrobbleSessionEngine(
         if (queued || currentKey == null || !progress.hasReachedThreshold(thresholdMs, nowElapsedMs)) {
             return queued
         }
+        // Played milliseconds, not the track length: the server scores
+        // completion (played / track duration) from this value.
         val success = host.onEnqueueEligible(
             artist = currentArtist,
             track = currentTitle,
             album = currentAlbum,
             listenedAtWallMs = firstSeenWallTimeMs,
             source = currentSource,
-            durationMs = currentDurationMs
+            durationMs = progress.totalAt(nowElapsedMs).takeIf { it > 0L }
         )
         if (!success) return false
         queued = true
         persistCheckpoint(lastPlaybackPositionMs, nowElapsedMs)
         return true
+    }
+
+    /**
+     * Push the final played total into the already-queued listen. Called at
+     * every finalization point (track change, pause, stop, repeat wrap)
+     * after the enqueue attempt, so a track that keeps playing past the
+     * threshold reports its real completion instead of the threshold slice.
+     */
+    private fun refreshQueuedDuration(nowElapsedMs: Long) {
+        if (!queued || currentKey == null) return
+        val playedMs = progress.totalAt(nowElapsedMs)
+        if (playedMs <= 0L) return
+        val id = "$currentSource|$currentArtist|$currentTitle|${Instant.ofEpochMilli(firstSeenWallTimeMs)}"
+        host.updateQueuedDuration(id, playedMs)
     }
 
     companion object {

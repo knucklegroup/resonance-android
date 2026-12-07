@@ -325,6 +325,24 @@ class SecureStore(context: Context) {
         }
     }
 
+    /** Refresh a queued listen's played duration once the final total is
+     * known (track end). Returns false when the item already uploaded. */
+    @Synchronized fun updateDuration(id: String, durationMs: Long): Boolean {
+        if (durationMs <= 0L) return false
+        val key = queueKey() ?: return false
+        return synchronized(QUEUE_LOCK) {
+            val queue = JSONArray(prefs.getString(key, "[]"))
+            for (i in 0 until queue.length()) {
+                val item = queue.getJSONObject(i)
+                if (item.optString("id") == id) {
+                    item.put("duration_ms", durationMs)
+                    return prefs.edit().putString(key, queue.toString()).commit()
+                }
+            }
+            false
+        }
+    }
+
     @Synchronized fun remove(id: String): Boolean {
         val key = queueKey() ?: return false
         synchronized(QUEUE_LOCK) {

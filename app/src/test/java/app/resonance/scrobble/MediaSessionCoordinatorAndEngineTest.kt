@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class MediaSessionCoordinatorAndEngineTest {
 
@@ -112,6 +113,13 @@ class MediaSessionCoordinatorAndEngineTest {
             durationMs: Long?
         ): Boolean {
             scrobbles += RecordedScrobble(artist, track, album, listenedAtWallMs, source, durationMs)
+            return true
+        }
+
+        val durationUpdates = mutableListOf<Pair<String, Long>>()
+
+        override fun updateQueuedDuration(id: String, durationMs: Long): Boolean {
+            durationUpdates += id to durationMs
             return true
         }
 
@@ -380,6 +388,77 @@ class MediaSessionCoordinatorAndEngineTest {
         assertEquals(0, harness.engine.registeredCallbackCount())
         assertEquals(player1.totalRegisters, player1.totalUnregisters)
         assertEquals(player2.totalRegisters, player2.totalUnregisters)
+    }
+
+    @Test
+    fun scrobbleCarriesPlayedMsNotTrackLength() {
+        val harness = TestHarness()
+        // 200s duration -> 50% threshold = 100s of real playback.
+        val player = FakeMediaController(
+            token = "spotify",
+            packageName = "com.spotify.music",
+            snapshot = snapshot(
+                pkg = "com.spotify.music",
+                title = "Song One",
+                durationMs = 200_000L,
+                state = PlaybackStateCodes.PLAYING,
+                positionMs = 0L,
+                updateElapsedMs = 10_000L
+            )
+        )
+
+        harness.engine.onActiveSessionsChanged(listOf(player))
+        harness.advance(100_000L)
+        harness.engine.onThresholdCheckTick()
+
+        assertEquals(1, harness.host.scrobbles.size)
+        // Played milliseconds (100s), never the 200s track length: the
+        // server scores completion (played / track duration) from this.
+        assertEquals(100_000L, harness.host.scrobbles.first().durationMs)
+    }
+
+    @Test
+    fun trackEndRefreshesQueuedDurationToFinalPlayed() {
+        val harness = TestHarness()
+        val player = FakeMediaController(
+            token = "spotify",
+            packageName = "com.spotify.music",
+            snapshot = snapshot(
+                pkg = "com.spotify.music",
+                title = "Song One",
+                durationMs = 200_000L,
+                state = PlaybackStateCodes.PLAYING,
+                positionMs = 0L,
+                updateElapsedMs = 10_000L
+            )
+        )
+
+        harness.engine.onActiveSessionsChanged(listOf(player))
+        harness.advance(100_000L)
+        harness.engine.onThresholdCheckTick()
+        assertEquals(1, harness.host.scrobbles.size)
+        assertEquals(100_000L, harness.host.scrobbles.first().durationMs)
+
+        // Keep playing to 190s, then switch tracks: the queued listen must
+        // report the final played total, not the 100s threshold slice.
+        harness.advance(90_000L)
+        player.emitStateChange(
+            snapshot(
+                pkg = "com.spotify.music",
+                title = "Song Two",
+                durationMs = 200_000L,
+                state = PlaybackStateCodes.PLAYING,
+                positionMs = 30_000L,
+                updateElapsedMs = harness.nowElapsedMs
+            )
+        )
+        assertEquals(1, harness.host.scrobbles.size)
+        assertEquals(1, harness.host.durationUpdates.size)
+        val first = harness.host.scrobbles.first()
+        val expectedId =
+            "com.spotify.music|Artist|Song One|${Instant.ofEpochMilli(first.listenedAtWallMs)}"
+        assertEquals(expectedId, harness.host.durationUpdates.first().first)
+        assertEquals(190_000L, harness.host.durationUpdates.first().second)
     }
 
     @Test
