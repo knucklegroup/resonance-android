@@ -4,6 +4,7 @@ import app.resonance.BuildConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -38,6 +39,25 @@ data class CatalogFallbackResult(
     val appleMusicUrl: String? = null
 )
 
+data class DeezerArtistResult(
+    val id: Long,
+    val name: String,
+    val imageUrl: String? = null,
+    val fanCount: Long? = null,
+    val albumCount: Int? = null
+)
+
+data class ArtistFacts(
+    val facts: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val bio: String? = null,
+    val realName: String? = null,
+    val hometown: String? = null,
+    val knownAs: String? = null,
+    val birthDate: String? = null,
+    val deathDate: String? = null
+)
+
 data class GatewayOutcome<T>(
     val value: T? = null,
     val notFound: Boolean = false,
@@ -52,6 +72,27 @@ interface SongMetadataGateway {
     suspend fun fetchCatalogFallback(artist: String, track: String): GatewayOutcome<CatalogFallbackResult> =
         GatewayOutcome(notFound = true)
     suspend fun fetchWikidataGenre(artist: String, track: String): GatewayOutcome<String> =
+        GatewayOutcome(notFound = true)
+
+    // Artist page lookups. Defaults keep existing gateways (and test doubles) source-compatible.
+    suspend fun fetchDeezerArtist(name: String): GatewayOutcome<DeezerArtistResult> =
+        GatewayOutcome(notFound = true)
+    suspend fun fetchDeezerArtistTop(artistId: Long, limit: Int = 10): GatewayOutcome<List<ArtistTrack>> =
+        GatewayOutcome(notFound = true)
+    suspend fun fetchDeezerArtistAlbums(artistId: Long, limit: Int = 18): GatewayOutcome<List<ArtistRelease>> =
+        GatewayOutcome(notFound = true)
+    suspend fun fetchDeezerRelatedArtists(artistId: Long, limit: Int = 8): GatewayOutcome<List<RelatedArtist>> =
+        GatewayOutcome(notFound = true)
+    suspend fun fetchArtistFacts(name: String): GatewayOutcome<ArtistFacts> =
+        GatewayOutcome(notFound = true)
+
+    /**
+     * Keyless fallback for artists Deezer has no regional catalogue for (common for Indian
+     * and other regional acts). The iTunes Search API needs no credentials or user account.
+     */
+    suspend fun fetchItunesArtistSongs(artist: String, limit: Int = 12): GatewayOutcome<List<ArtistTrack>> =
+        GatewayOutcome(notFound = true)
+    suspend fun fetchItunesArtistAlbums(artist: String, limit: Int = 12): GatewayOutcome<List<ArtistRelease>> =
         GatewayOutcome(notFound = true)
 }
 
@@ -416,81 +457,231 @@ class HttpSongMetadataGateway(
     }
 
     private suspend fun fetchWikidataArtistGenre(artist: String, track: String): GatewayOutcome<String> {
-        val candidates = splitArtistNames(artist).take(2)
-        if (candidates.isEmpty()) return GatewayOutcome(notFound = true)
-
-        for (candidate in candidates) {
-            val searchUrl = "https://www.wikidata.org/w/api.php?action=wbsearchentities" +
-                "&search=${encodeQuery(candidate)}&language=en&limit=5&format=json"
-            val searchOutcome = executeJsonWithBackoff(
-                Request.Builder()
-                    .url(searchUrl)
-                    .header("Accept", "application/json")
-                    .header("User-Agent", userAgent)
-                    .get()
-                    .build()
-            )
-            val searchJson = searchOutcome.value ?: continue
-            val items = searchJson.optJSONArray("search") ?: continue
-            val wantedNorm = SongDetailsKeys.normalize(candidate)
-            val artistId = (0 until items.length()).firstNotNullOfOrNull { idx ->
-                val obj = items.optJSONObject(idx) ?: return@firstNotNullOfOrNull null
-                val labelNorm = SongDetailsKeys.normalize(obj.optString("label"))
-                val desc = obj.optString("description").lowercase(Locale.ROOT)
-                val isArtistDesc = desc.contains("singer") ||
-                    desc.contains("musician") ||
-                    desc.contains("composer") ||
-                    desc.contains("band") ||
-                    desc.contains("duo") ||
-                    desc.contains("rapper") ||
-                    desc.contains("songwriter") ||
-                    desc.contains("music") ||
-                    desc.contains("artist")
-                val nameMatches = labelNorm == wantedNorm ||
-                    labelNorm.replace(" ", "") == wantedNorm.replace(" ", "")
-                if (isArtistDesc && nameMatches) obj.optString("id").trim().takeIf { it.isNotBlank() }
-                else null
-            } ?: continue
-
-            val entOutcome = executeJsonWithBackoff(
-                Request.Builder()
-                    .url("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeQuery(artistId)}&props=claims&format=json")
-                    .header("Accept", "application/json")
-                    .header("User-Agent", userAgent)
-                    .get()
-                    .build()
-            )
-            val claims = entOutcome.value
-                ?.optJSONObject("entities")
-                ?.optJSONObject(artistId)
-                ?.optJSONObject("claims")
-                ?: continue
-            val gIds = extractClaimEntityIds(claims.optJSONArray("P136"))
-            if (gIds.isEmpty()) continue
-
-            val labelsObj = executeJsonWithBackoff(
-                Request.Builder()
-                    .url("https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeQuery(gIds.take(20).joinToString("|"))}&props=labels&languages=en&format=json")
-                    .header("Accept", "application/json")
-                    .header("User-Agent", userAgent)
-                    .get()
-                    .build()
-            ).value?.optJSONObject("entities") ?: continue
-
-            val genreNames = gIds.mapNotNull { qid ->
-                labelsObj.optJSONObject(qid)
-                    ?.optJSONObject("labels")
-                    ?.optJSONObject("en")
-                    ?.optString("value")
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
-            }
+        for (candidate in splitArtistNames(artist).take(2)) {
+            val artistId = findWikidataArtistEntity(candidate).value ?: continue
+            val claims = fetchWikidataEntity(artistId).value?.optJSONObject("claims") ?: continue
+            val genreIds = extractClaimEntityIds(claims.optJSONArray("P136"))
+            if (genreIds.isEmpty()) continue
+            val genreNames = fetchWikidataLabels(genreIds.toSet()).values
             val picked = GenreFilter.pickFirstMusicalGenre(genreNames, artist = artist, track = track)
-            if (picked != null) {
-                return GatewayOutcome(value = picked)
-            }
+            if (picked != null) return GatewayOutcome(value = picked)
         }
         return GatewayOutcome(notFound = true)
+    }
+
+    /** Best Wikidata entity for an artist name: a matching label or alias whose description reads musical. */
+    private suspend fun findWikidataArtistEntity(name: String): GatewayOutcome<String> {
+        if (SongDetailsKeys.normalize(name).isBlank()) return GatewayOutcome(notFound = true)
+        val searchUrl = "https://www.wikidata.org/w/api.php?action=wbsearchentities" +
+            "&search=${encodeQuery(name)}&language=en&limit=6&format=json"
+        val outcome = executeJsonWithBackoff(
+            Request.Builder()
+                .url(searchUrl)
+                .header("Accept", "application/json")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+        )
+        val searchJson = outcome.value ?: return GatewayOutcome(
+            notFound = outcome.notFound,
+            offline = outcome.offline,
+            errorMessage = outcome.errorMessage
+        )
+        val items = searchJson.optJSONArray("search") ?: return GatewayOutcome(notFound = true)
+        val candidates = buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim().takeIf { it.isNotBlank() } ?: continue
+                add(
+                    WikidataSearchCandidate(
+                        id = id,
+                        label = item.optString("label"),
+                        description = item.optString("description"),
+                        matchText = item.optJSONObject("match")?.optString("text").orEmpty()
+                    )
+                )
+            }
+        }
+        val picked = ArtistFactsSupport.pickBestEntityId(name, candidates)
+        return if (picked != null) GatewayOutcome(value = picked) else GatewayOutcome(notFound = true)
+    }
+
+    private suspend fun fetchWikidataEntity(entityId: String): GatewayOutcome<JSONObject> {
+        val url = "https://www.wikidata.org/w/api.php?action=wbgetentities" +
+            "&ids=${encodeQuery(entityId)}&props=labels|claims|descriptions|sitelinks&languages=en|mul&sitefilter=enwiki&format=json"
+        val outcome = executeJsonWithBackoff(
+            Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+        )
+        val entity = outcome.value?.optJSONObject("entities")?.optJSONObject(entityId)
+        return when {
+            entity != null -> GatewayOutcome(value = entity)
+            outcome.value != null -> GatewayOutcome(notFound = true)
+            else -> GatewayOutcome(
+                notFound = outcome.notFound,
+                offline = outcome.offline,
+                errorMessage = outcome.errorMessage
+            )
+        }
+    }
+
+    private suspend fun fetchWikipediaSummary(title: String): String? {
+        val cleanTitle = title.trim().takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val slug = encodePathSegment(cleanTitle.replace(' ', '_'))
+        val json = executeJsonWithBackoff(
+            Request.Builder()
+                .url("https://en.wikipedia.org/api/rest_v1/page/summary/$slug")
+                .header("Accept", "application/json")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+        ).value ?: return null
+        if (json.optString("type").equals("disambiguation", ignoreCase = true)) return null
+        return json.optString("extract").trim().takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    /**
+     * Fills the gaps MusicBrainz leaves. Wikidata (CC0, keyless) carries birth, formation and
+     * disbanded years, genres, and the artist's Wikipedia sitelink for a concise bio summary.
+     */
+    private suspend fun fetchWikidataArtistFacts(name: String): GatewayOutcome<ArtistFacts> {
+        val entityOutcome = findWikidataArtistEntity(name)
+        val artistId = entityOutcome.value ?: return GatewayOutcome(
+            notFound = entityOutcome.notFound,
+            offline = entityOutcome.offline,
+            errorMessage = entityOutcome.errorMessage
+        )
+        val entityOutcomeDetails = fetchWikidataEntity(artistId)
+        val entity = entityOutcomeDetails.value ?: return GatewayOutcome(
+            notFound = entityOutcomeDetails.notFound,
+            offline = entityOutcomeDetails.offline,
+            errorMessage = entityOutcomeDetails.errorMessage
+        )
+        val claims = entity.optJSONObject("claims") ?: JSONObject()
+
+        val isPerson = extractClaimEntityIds(claims.optJSONArray("P31")).contains("Q5")
+        val birthIso = extractClaimIsoDate(claims.optJSONArray("P569"))
+        val deathIso = extractClaimIsoDate(claims.optJSONArray("P570"))
+        val birthYear = birthIso?.let { ArtistFactsSupport.extractWikidataYear("$it-") }
+        val deathYear = deathIso?.let { ArtistFactsSupport.extractWikidataYear("$it-") }
+        val inception = extractClaimYear(claims.optJSONArray("P571"))
+        val dissolved = extractClaimYear(claims.optJSONArray("P576"))
+        val startYear = if (isPerson) birthYear else inception ?: birthYear
+        val endYear = if (isPerson) deathYear else dissolved
+
+        val facts = buildList {
+            if (startYear != null) add(if (isPerson) "Born $startYear" else "Formed $startYear")
+            if (endYear != null) add(if (isPerson) "Died $endYear" else "Disbanded $endYear")
+        }
+
+        val genreIds = extractClaimEntityIds(claims.optJSONArray("P136"))
+        val hometownId = (extractClaimEntityIds(claims.optJSONArray("P19")) +
+            extractClaimEntityIds(claims.optJSONArray("P740")) +
+            extractClaimEntityIds(claims.optJSONArray("P551")))
+            .firstOrNull()
+        val labelIds = (genreIds + listOfNotNull(hometownId)).toSet()
+        val labels = if (labelIds.isEmpty()) emptyMap() else fetchWikidataLabels(labelIds)
+
+        val genres = genreIds.mapNotNull { labels[it] }
+            .mapNotNull { GenreFilter.clean(it, artist = name) }
+            .distinct()
+            .take(3)
+        val hometown = hometownId?.let { labels[it] }?.trim()?.takeIf { it.isNotBlank() }
+
+        val enwikiTitle = entity.optJSONObject("sitelinks")
+            ?.optJSONObject("enwiki")
+            ?.optString("title")
+        val wdDescription = entity.optJSONObject("descriptions")
+            ?.optJSONObject("en")
+            ?.optString("value")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?.replace(Regex("\\s*\\(\\d{4}[–-]\\d{4}\\)\\s*$"), "")
+            ?.replace(Regex("\\s*\\(born\\s+\\d{4}\\)\\s*$", RegexOption.IGNORE_CASE), "")
+            ?.trim()
+            ?.replaceFirstChar { it.uppercase() }
+        val bio = enwikiTitle?.let { fetchWikipediaSummary(it) } ?: wdDescription
+
+        val wdLabel = entity.optJSONObject("labels")?.let { lbls ->
+            (lbls.optJSONObject("en") ?: lbls.optJSONObject("mul"))?.optString("value")
+        }
+        val realName = ArtistFactsSupport.pickDistinctRealName(
+            extractBirthName(claims.optJSONArray("P1477")),
+            name
+        ) ?: ArtistFactsSupport.pickDistinctRealName(wdLabel, name)
+            ?: ArtistFactsSupport.extractRealNameFromBio(bio, name)
+
+        if (facts.isEmpty() && genres.isEmpty() && bio.isNullOrBlank() &&
+            realName == null && hometown == null && wdDescription == null && birthIso == null
+        ) {
+            return GatewayOutcome(notFound = true)
+        }
+        return GatewayOutcome(
+            value = ArtistFacts(
+                facts = facts,
+                genres = genres,
+                bio = bio,
+                realName = realName,
+                hometown = hometown,
+                knownAs = wdDescription,
+                birthDate = if (isPerson || inception == null) birthIso else null,
+                deathDate = if (isPerson || dissolved == null) deathIso else null
+            )
+        )
+    }
+
+    private fun extractBirthName(claims: JSONArray?): String? {
+        if (claims == null || claims.length() == 0) return null
+        var fallback: String? = null
+        for (i in 0 until claims.length()) {
+            val claim = claims.optJSONObject(i) ?: continue
+            if (claim.optString("rank") == "deprecated") continue
+            val valueObj = claim.optJSONObject("mainsnak")
+                ?.optJSONObject("datavalue")
+                ?.optJSONObject("value")
+                ?: continue
+            val text = valueObj.optString("text").trim().takeIf { it.isNotBlank() && it != "null" } ?: continue
+            val lang = valueObj.optString("language").trim().lowercase(Locale.ROOT)
+            if (lang == "en" || lang == "mul") return text
+            if (fallback == null) fallback = text
+        }
+        return fallback
+    }
+
+    private fun extractClaimIsoDate(claims: JSONArray?): String? {
+        if (claims == null || claims.length() == 0) return null
+        val ordered = (0 until claims.length()).mapNotNull { claims.optJSONObject(it) }
+            .filter { it.optString("rank") != "deprecated" }
+            .sortedBy { if (it.optString("rank") == "preferred") 0 else 1 }
+        for (claim in ordered) {
+            val valueObj = claim.optJSONObject("mainsnak")
+                ?.optJSONObject("datavalue")
+                ?.optJSONObject("value")
+                ?: continue
+            val time = valueObj.optString("time").trim()
+            val precision = valueObj.optInt("precision", 11)
+            ArtistFactsSupport.normalizeIsoDate(time, precision)?.let { return it }
+        }
+        return null
+    }
+
+    private fun extractClaimYear(claims: JSONArray?): Int? {
+        if (claims == null) return null
+        for (i in 0 until claims.length()) {
+            val time = claims.optJSONObject(i)
+                ?.optJSONObject("mainsnak")
+                ?.optJSONObject("datavalue")
+                ?.optJSONObject("value")
+                ?.optString("time")
+                ?.trim()
+                ?: continue
+            ArtistFactsSupport.extractWikidataYear(time)?.let { return it }
+        }
+        return null
     }
 
     override suspend fun fetchCatalogFallback(
@@ -551,6 +742,416 @@ class HttpSongMetadataGateway(
             GatewayOutcome(notFound = true)
         } else {
             GatewayOutcome(value = parsed)
+        }
+    }
+
+    override suspend fun fetchDeezerArtist(name: String): GatewayOutcome<DeezerArtistResult> {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return GatewayOutcome(notFound = true)
+
+        // Combined credits ("A, B" / "A feat. B") have no Deezer artist entry; fall back to
+        // the individual names, primary first.
+        val candidates = (listOf(cleanName) + splitArtistNames(cleanName))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(3)
+
+        var offline = false
+        var errorMessage: String? = null
+        for (candidate in candidates) {
+            val outcome = requestDeezer(
+                "https://api.deezer.com/search/artist?q=${encodeQuery(candidate)}&limit=8"
+            ) { json -> pickDeezerArtist(json.optJSONArray("data"), candidate) }
+            outcome.value?.let { return GatewayOutcome(value = it) }
+            if (outcome.offline) {
+                offline = true
+                errorMessage = outcome.errorMessage
+                break
+            }
+            if (outcome.errorMessage != null) errorMessage = outcome.errorMessage
+        }
+        return GatewayOutcome(
+            notFound = !offline && errorMessage == null,
+            offline = offline,
+            errorMessage = errorMessage
+        )
+    }
+
+    override suspend fun fetchDeezerArtistTop(
+        artistId: Long,
+        limit: Int
+    ): GatewayOutcome<List<ArtistTrack>> {
+        if (artistId <= 0L) return GatewayOutcome(notFound = true)
+        return requestDeezer("https://api.deezer.com/artist/$artistId/top?limit=$limit") { json ->
+            parseDeezerArtistTracks(json.optJSONArray("data")).takeIf { it.isNotEmpty() }
+        }
+    }
+
+    override suspend fun fetchDeezerArtistAlbums(
+        artistId: Long,
+        limit: Int
+    ): GatewayOutcome<List<ArtistRelease>> {
+        if (artistId <= 0L) return GatewayOutcome(notFound = true)
+        return requestDeezer("https://api.deezer.com/artist/$artistId/albums?limit=${limit * 2}") { json ->
+            parseDeezerArtistAlbums(json.optJSONArray("data"), limit).takeIf { it.isNotEmpty() }
+        }
+    }
+
+    override suspend fun fetchDeezerRelatedArtists(
+        artistId: Long,
+        limit: Int
+    ): GatewayOutcome<List<RelatedArtist>> {
+        if (artistId <= 0L) return GatewayOutcome(notFound = true)
+        return requestDeezer("https://api.deezer.com/artist/$artistId/related?limit=$limit") { json ->
+            parseDeezerRelatedArtists(json.optJSONArray("data")).takeIf { it.isNotEmpty() }
+        }
+    }
+
+    override suspend fun fetchArtistFacts(name: String): GatewayOutcome<ArtistFacts> = coroutineScope {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return@coroutineScope GatewayOutcome(notFound = true)
+
+        val query = "artist:(\"${escapeLucene(cleanName)}\")"
+        val mbDeferred = async {
+            requestMusicBrainz(
+                "https://musicbrainz.org/ws/2/artist?query=${encodeQuery(query)}&limit=5&fmt=json"
+            ) { json ->
+                pickBestMusicBrainzArtist(json.optJSONArray("artists"), cleanName)
+            }
+        }
+        // Run Wikidata in parallel so a MusicBrainz miss, rate-limit, or timeout never blocks
+        // birth/formation years or genres from showing up on the artist page.
+        val wdDeferred = async { fetchWikidataArtistFacts(cleanName) }
+
+        val wdOutcome = wdDeferred.await()
+        val mbOutcome = if (wdOutcome.value != null) {
+            withTimeoutOrNull(3_500L) { mbDeferred.await() }.also {
+                if (it == null) mbDeferred.cancel()
+            }
+        } else {
+            mbDeferred.await()
+        }
+
+        val artist = mbOutcome?.value
+        val mbFacts = artist?.let { buildMusicBrainzArtistFacts(it) }.orEmpty()
+        // Curated MusicBrainz genres first; community tags only when there are none, and only
+        // tags someone actually voted for (count >= 1) so junk tags never reach the page.
+        val mbGenres = artist?.let { mb ->
+            buildList {
+                addAll(readScoredNames(mb.optJSONArray("genres"), minCount = 0))
+                if (isEmpty()) addAll(readScoredNames(mb.optJSONArray("tags"), minCount = 1))
+            }.mapNotNull { GenreFilter.clean(it, artist = cleanName, track = "") }
+                .distinct()
+                .take(3)
+        }.orEmpty()
+
+        val mbIsPerson = artist?.let { isMusicBrainzPerson(it) } ?: false
+        val mbLifeSpan = artist?.optJSONObject("life-span")
+        val mbBirthIso = if (mbIsPerson) {
+            ArtistFactsSupport.normalizeIsoDate(mbLifeSpan?.optString("begin"))
+        } else null
+        val mbDeathIso = if (mbIsPerson) {
+            ArtistFactsSupport.normalizeIsoDate(mbLifeSpan?.optString("end"))
+        } else null
+        val mbHometown = artist?.let { mb ->
+            mb.optJSONObject("begin-area")?.optString("name")?.trim()
+                ?.takeIf { it.isNotBlank() && it != "null" }
+                ?: mb.optJSONObject("area")?.optString("name")?.trim()
+                    ?.takeIf { it.isNotBlank() && it != "null" }
+        }
+
+        val mbDisambiguation = artist?.optString("disambiguation")?.trim()
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?.replaceFirstChar { it.uppercase() }
+
+        val merged = ArtistFactsSupport.merge(
+            musicBrainz = ArtistFacts(
+                facts = mbFacts,
+                genres = mbGenres,
+                hometown = mbHometown,
+                knownAs = mbDisambiguation,
+                birthDate = mbBirthIso,
+                deathDate = mbDeathIso
+            ),
+            wikidata = wdOutcome.value
+        )
+        if (merged.facts.isNotEmpty() || merged.genres.isNotEmpty() || !merged.bio.isNullOrBlank() ||
+            !merged.realName.isNullOrBlank() || !merged.hometown.isNullOrBlank() ||
+            !merged.knownAs.isNullOrBlank() || !merged.birthDate.isNullOrBlank()
+        ) {
+            return@coroutineScope GatewayOutcome(value = merged)
+        }
+
+        if ((mbOutcome == null || mbOutcome.offline) && wdOutcome.offline) {
+            return@coroutineScope GatewayOutcome(
+                offline = true,
+                errorMessage = wdOutcome.errorMessage ?: mbOutcome?.errorMessage
+            )
+        }
+        val error = wdOutcome.errorMessage ?: mbOutcome?.errorMessage
+        if (error != null) {
+            return@coroutineScope GatewayOutcome(errorMessage = error)
+        }
+        GatewayOutcome(notFound = true)
+    }
+
+    override suspend fun fetchItunesArtistSongs(
+        artist: String,
+        limit: Int
+    ): GatewayOutcome<List<ArtistTrack>> {
+        val cleanArtist = artist.trim()
+        if (cleanArtist.isBlank()) return GatewayOutcome(notFound = true)
+        val term = splitArtistNames(cleanArtist).firstOrNull() ?: cleanArtist
+        val outcome = executeJsonWithBackoff(
+            Request.Builder()
+                .url("https://itunes.apple.com/search?term=${encodeQuery(term)}&entity=song&limit=${limit * 3}")
+                .header("Accept", "application/json")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+        )
+        val json = outcome.value ?: return GatewayOutcome(
+            notFound = outcome.notFound,
+            offline = outcome.offline,
+            errorMessage = outcome.errorMessage
+        )
+        val results = json.optJSONArray("results") ?: return GatewayOutcome(notFound = true)
+
+        val tracks = buildList {
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val title = item.optString("trackName").trim()
+                    .takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val credit = item.optString("artistName")
+                if (!artistMatchesText(cleanArtist, credit) && !artistMatchesText(term, credit)) continue
+                add(
+                    ArtistTrack(
+                        title = title,
+                        album = item.optString("collectionName").trim()
+                            .takeIf { it.isNotBlank() && it != "null" },
+                        coverUrl = itunesArtwork(item.optString("artworkUrl100")),
+                        url = item.optString("trackViewUrl").trim()
+                            .takeIf(StreamingLinkBuilder::isValidHttpUrl),
+                        year = parseYear(item.optString("releaseDate"))
+                    )
+                )
+            }
+        }.distinctBy { SongDetailsKeys.normalize(it.title) }
+            .take(limit)
+
+        return if (tracks.isEmpty()) GatewayOutcome(notFound = true) else GatewayOutcome(value = tracks)
+    }
+
+    override suspend fun fetchItunesArtistAlbums(
+        artist: String,
+        limit: Int
+    ): GatewayOutcome<List<ArtistRelease>> {
+        val cleanArtist = artist.trim()
+        if (cleanArtist.isBlank()) return GatewayOutcome(notFound = true)
+        val term = splitArtistNames(cleanArtist).firstOrNull() ?: cleanArtist
+        val outcome = executeJsonWithBackoff(
+            Request.Builder()
+                .url("https://itunes.apple.com/search?term=${encodeQuery(term)}&entity=album&limit=${limit * 2}")
+                .header("Accept", "application/json")
+                .header("User-Agent", userAgent)
+                .get()
+                .build()
+        )
+        val json = outcome.value ?: return GatewayOutcome(
+            notFound = outcome.notFound,
+            offline = outcome.offline,
+            errorMessage = outcome.errorMessage
+        )
+        val results = json.optJSONArray("results") ?: return GatewayOutcome(notFound = true)
+
+        val dated = buildList {
+            for (i in 0 until results.length()) {
+                val item = results.optJSONObject(i) ?: continue
+                val title = item.optString("collectionName").trim()
+                    .takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val credit = item.optString("artistName")
+                if (!artistMatchesText(cleanArtist, credit) && !artistMatchesText(term, credit)) continue
+                val date = item.optString("releaseDate").trim()
+                add(
+                    date to ArtistRelease(
+                        title = title,
+                        coverUrl = itunesArtwork(item.optString("artworkUrl100")),
+                        year = parseYear(date),
+                        url = item.optString("collectionViewUrl").trim()
+                            .takeIf(StreamingLinkBuilder::isValidHttpUrl),
+                        isSingle = title.contains("- Single", ignoreCase = true) ||
+                            item.optInt("trackCount", 0) in 1..2
+                    )
+                )
+            }
+        }
+        val releases = dated.sortedByDescending { it.first }
+            .map { it.second }
+            .distinctBy { SongDetailsKeys.normalize(it.title) }
+            .take(limit)
+
+        return if (releases.isEmpty()) GatewayOutcome(notFound = true) else GatewayOutcome(value = releases)
+    }
+
+    private fun itunesArtwork(url: String): String? =
+        url.trim()
+            .takeIf(StreamingLinkBuilder::isValidHttpUrl)
+            ?.replace(Regex("/\\d+x\\d+bb"), "/600x600bb")
+
+    private fun pickDeezerArtist(items: JSONArray?, name: String): DeezerArtistResult? {
+        if (items == null) return null
+        val wanted = SongDetailsKeys.normalize(name)
+        var loose: DeezerArtistResult? = null
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val id = item.optLong("id", 0L)
+            if (id <= 0L) continue
+            val foundName = item.optString("name").trim()
+            val result = DeezerArtistResult(
+                id = id,
+                name = foundName.ifBlank { name.trim() },
+                imageUrl = deezerImage(item),
+                fanCount = item.optLong("nb_fan", 0L).takeIf { it > 0L },
+                albumCount = item.optInt("nb_album", 0).takeIf { it > 0 }
+            )
+            val normFound = SongDetailsKeys.normalize(foundName)
+            if (normFound == wanted || normFound.replace(" ", "") == wanted.replace(" ", "")) {
+                return result
+            }
+            if (loose == null && normFound.isNotBlank() &&
+                (normFound.contains(wanted) || wanted.contains(normFound))
+            ) {
+                loose = result
+            }
+        }
+        return loose
+    }
+
+    private fun deezerImage(json: JSONObject): String? = listOf(
+        "picture_xl",
+        "picture_big",
+        "picture_medium",
+        "picture"
+    ).firstNotNullOfOrNull { key ->
+        json.optString(key).trim().takeIf(StreamingLinkBuilder::isValidHttpUrl)
+    }
+
+    private fun deezerAlbumCover(album: JSONObject?): String? {
+        if (album == null) return null
+        return listOf("cover_xl", "cover_big", "cover_medium", "cover")
+            .firstNotNullOfOrNull { key -> album.optString(key).trim().takeIf(StreamingLinkBuilder::isValidHttpUrl) }
+    }
+
+    private fun parseDeezerArtistTracks(items: JSONArray?): List<ArtistTrack> {
+        if (items == null) return emptyList()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val title = item.optString("title").trim().takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val album = item.optJSONObject("album")
+                add(
+                    ArtistTrack(
+                        title = title,
+                        album = album?.optString("title")?.trim()?.takeIf { it.isNotBlank() && it != "null" },
+                        coverUrl = deezerAlbumCover(album),
+                        url = item.optString("link").trim().takeIf(StreamingLinkBuilder::isValidHttpUrl),
+                        year = parseYear(album?.optString("release_date"))
+                    )
+                )
+            }
+        }
+    }
+
+    private fun parseDeezerArtistAlbums(items: JSONArray?, limit: Int): List<ArtistRelease> {
+        if (items == null) return emptyList()
+        val dated = buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val title = item.optString("title").trim().takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val recordType = item.optString("record_type").trim().lowercase(Locale.ROOT)
+                if (recordType == "compile") continue
+                val date = item.optString("release_date").trim()
+                add(
+                    date to ArtistRelease(
+                        title = title,
+                        coverUrl = deezerAlbumCover(item),
+                        year = parseYear(date),
+                        url = item.optString("link").trim().takeIf(StreamingLinkBuilder::isValidHttpUrl),
+                        isSingle = recordType == "single"
+                    )
+                )
+            }
+        }
+        return dated.sortedByDescending { it.first }
+            .map { it.second }
+            .distinctBy { it.title.lowercase(Locale.ROOT) }
+            .take(limit)
+    }
+
+    private fun parseDeezerRelatedArtists(items: JSONArray?): List<RelatedArtist> {
+        if (items == null) return emptyList()
+        return buildList {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val name = item.optString("name").trim().takeIf { it.isNotBlank() && it != "null" } ?: continue
+                add(
+                    RelatedArtist(
+                        name = name,
+                        imageUrl = deezerImage(item),
+                        url = item.optString("link").trim().takeIf(StreamingLinkBuilder::isValidHttpUrl)
+                    )
+                )
+            }
+        }.distinctBy { SongDetailsKeys.normalize(it.name) }
+    }
+
+    private fun pickBestMusicBrainzArtist(artists: JSONArray?, name: String): JSONObject? {
+        if (artists == null) return null
+        val wanted = SongDetailsKeys.normalize(name)
+        var loose: JSONObject? = null
+        for (i in 0 until artists.length()) {
+            val item = artists.optJSONObject(i) ?: continue
+            val norm = SongDetailsKeys.normalize(item.optString("name"))
+            if (norm == wanted || norm.replace(" ", "") == wanted.replace(" ", "")) return item
+            if (loose == null && norm.isNotBlank() && (norm.contains(wanted) || wanted.contains(norm))) {
+                loose = item
+            }
+        }
+        return loose
+    }
+
+    private fun isMusicBrainzPerson(artist: JSONObject): Boolean {
+        val type = artist.optString("type").trim().takeIf { it.isNotBlank() && it != "null" }
+        val gender = artist.optString("gender").trim().takeIf { it.isNotBlank() && it != "null" }
+        return type?.equals("Person", ignoreCase = true) == true || (type == null && gender != null)
+    }
+
+    private fun buildMusicBrainzArtistFacts(artist: JSONObject): List<String> {
+        val lifeSpan = artist.optJSONObject("life-span")
+        val begin = parseYear(lifeSpan?.optString("begin"))
+        val end = parseYear(lifeSpan?.optString("end"))
+        val disambiguation = artist.optString("disambiguation").trim()
+            .takeIf { it.isNotBlank() && it != "null" }
+        // MusicBrainz uses the life span for a person's birth and a group's formation year.
+        val isPerson = isMusicBrainzPerson(artist)
+
+        return buildList {
+            if (begin != null) add(if (isPerson) "Born $begin" else "Formed $begin")
+            if (end != null) add(if (isPerson) "Died $end" else "Disbanded $end")
+            if (disambiguation != null) add(disambiguation.replaceFirstChar { it.uppercase() })
+        }
+    }
+
+    private fun readScoredNames(array: JSONArray?, minCount: Int): List<String> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                if (item.optInt("count", 0) < minCount) continue
+                val name = item.optString("name").trim()
+                if (name.isNotBlank() && name != "null") add(name)
+            }
         }
     }
 
@@ -846,11 +1447,7 @@ class HttpSongMetadataGateway(
             .replace(Regex("\\s*[\\-|]\\s+[^\\-|]+$"), "")
             .trim()
 
-    private fun splitArtistNames(raw: String): List<String> =
-        raw.split(Regex("\\s*(?:,|&|;|/|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b|\\s+x\\s+)\\s*", RegexOption.IGNORE_CASE))
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
+    private fun splitArtistNames(raw: String): List<String> = ArtistCredits.split(raw)
 
     private fun artistSimilarityScore(wanted: String, candidate: String): Int {
         val candidatesWanted = listOf(wanted) + splitArtistNames(wanted)

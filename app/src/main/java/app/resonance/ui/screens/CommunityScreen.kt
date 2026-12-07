@@ -153,7 +153,8 @@ fun CommunityScreen(
     username: String?,
     floatingBarBottomPadding: Dp,
     onRequestLogin: () -> Unit,
-    isActivePage: Boolean = true
+    isActivePage: Boolean = true,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     if (username == null) {
         LazyColumn(
@@ -1136,6 +1137,11 @@ fun CommunityScreen(
             onDismiss = {
                 selectedSongJson = null
                 selectedSongArtwork = null
+            },
+            onOpenArtist = { artistName ->
+                selectedSongJson = null
+                selectedSongArtwork = null
+                onOpenArtist(artistName)
             }
         )
     }

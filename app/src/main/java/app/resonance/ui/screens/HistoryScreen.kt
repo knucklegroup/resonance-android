@@ -82,7 +82,8 @@ fun HistoryScreen(
     store: SecureStore,
     username: String?,
     floatingBarBottomPadding: Dp,
-    onRequestLogin: () -> Unit
+    onRequestLogin: () -> Unit,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     var items by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var nextCursor by remember { mutableStateOf<String?>(null) }
@@ -373,6 +374,11 @@ fun HistoryScreen(
             onDismiss = {
                 selectedSongJson = null
                 selectedSongArtwork = null
+            },
+            onOpenArtist = { artistName ->
+                selectedSongJson = null
+                selectedSongArtwork = null
+                onOpenArtist(artistName)
             }
         )
     }

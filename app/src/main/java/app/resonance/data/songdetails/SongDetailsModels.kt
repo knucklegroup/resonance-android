@@ -141,7 +141,7 @@ object SongDetailsKeys {
     fun normalize(value: String): String =
         value.trim()
             .lowercase(Locale.ROOT)
-            .replace(Regex("[\\s\\p{Punct}]+"), " ")
+            .replace(Regex("[\\s\\p{P}\\p{S}]+"), " ")
             .trim()
 }
 
@@ -227,5 +227,5 @@ internal fun parseYear(raw: Any?): Int? = when (raw) {
     else -> null
 }
 
-private fun JSONObject.cleanString(key: String): String? =
+internal fun JSONObject.cleanString(key: String): String? =
     optString(key).trim().takeIf { it.isNotBlank() && it != "null" }

@@ -115,7 +115,8 @@ fun HomeScreen(
     onRequestLogin: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenStats: () -> Unit
+    onOpenStats: () -> Unit,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var recent by remember { mutableStateOf<JSONArray?>(null) }
@@ -496,6 +497,11 @@ fun HomeScreen(
             onDismiss = {
                 selectedSongJson = null
                 selectedSongArtwork = null
+            },
+            onOpenArtist = { artistName ->
+                selectedSongJson = null
+                selectedSongArtwork = null
+                onOpenArtist(artistName)
             }
         )
     }

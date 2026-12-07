@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,6 +117,7 @@ import app.resonance.ui.components.liquidGlassSource
 import app.resonance.ui.components.rememberLiquidGlassState
 import app.resonance.ui.screens.HistoryScreen
 import app.resonance.ui.screens.HomeScreen
+import app.resonance.ui.screens.ArtistPage
 import app.resonance.ui.screens.OwnProfilePage
 import app.resonance.ui.screens.CommunityScreen
 import app.resonance.ui.screens.ProfileScreen
@@ -537,6 +539,10 @@ fun ResonanceApp(
     var floatingNavigationBarBlurRadiusDp by remember {
         mutableIntStateOf(store.floatingNavigationBarBlurRadiusDp())
     }
+    // Stack of artist pages so "similar artists" can be explored and Back retraces the journey.
+    var artistStack by rememberSaveable(
+        stateSaver = listSaver(save = { it }, restore = { it })
+    ) { mutableStateOf(emptyList<String>()) }
 
     val dockStyle = remember(dockStyleKey) { DockStyle.fromKey(dockStyleKey) }
     val useNativeLiquidGlass = floatingNavigationBarEnabled &&
@@ -696,7 +702,8 @@ fun ResonanceApp(
                                 onRequestLogin = { showLogin = true },
                                 onOpenProfile = { navigateToDestination(ProfileDestinationId) },
                                 onOpenHistory = { navigateToDestination(2) },
-                                onOpenStats = { navigateToDestination(1) }
+                                onOpenStats = { navigateToDestination(1) },
+                                onOpenArtist = { name -> artistStack = artistStack + name }
                             )
                             1 -> StatsScreen(
                                 store = store,
@@ -709,7 +716,8 @@ fun ResonanceApp(
                                 store = store,
                                 username = username,
                                 floatingBarBottomPadding = floatingBarBottomPadding,
-                                onRequestLogin = { showLogin = true }
+                                onRequestLogin = { showLogin = true },
+                                onOpenArtist = { name -> artistStack = artistStack + name }
                             )
                             ProfileDestinationId -> OwnProfilePage(
                                 store = store,
@@ -795,7 +803,8 @@ fun ResonanceApp(
                                 username = username,
                                 floatingBarBottomPadding = floatingBarBottomPadding,
                                 onRequestLogin = { showLogin = true },
-                                isActivePage = pagerState.currentPage == pageIndex
+                                isActivePage = pagerState.currentPage == pageIndex,
+                                onOpenArtist = { name -> artistStack = artistStack + name }
                             )
                         }
                     }
@@ -850,6 +859,17 @@ fun ResonanceApp(
                     }
                 }
             }
+        }
+
+        val openArtistName = artistStack.lastOrNull()
+        if (openArtistName != null) {
+            ArtistPage(
+                artistName = openArtistName,
+                username = username,
+                store = store,
+                onBack = { artistStack = artistStack.dropLast(1) },
+                onOpenArtist = { name -> artistStack = artistStack + name }
+            )
         }
     }
 

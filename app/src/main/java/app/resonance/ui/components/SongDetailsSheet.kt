@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.BottomSheetDefaults
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.resonance.data.SecureStore
+import app.resonance.data.songdetails.ArtistCredits
 import app.resonance.data.songdetails.SongDetails
 import app.resonance.data.songdetails.SongDetailsKeys
 import app.resonance.data.songdetails.SongDetailsLoadState
@@ -74,7 +76,8 @@ private val SheetEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 fun SongDetailsSheet(
     seed: SongSeed,
     store: SecureStore,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -215,11 +218,12 @@ fun SongDetailsSheet(
 
             // Artist info card with expandable summary
             ArtistInfoCard(
-                artistName = details.artist,
+                artistNames = ArtistCredits.names(details.artist),
                 summary = details.artistSummary,
                 loading = details.loadState == SongDetailsLoadState.LOADING && details.artistSummary.isNullOrBlank(),
                 expanded = artistExpanded,
-                onToggleExpand = { artistExpanded = !artistExpanded }
+                onToggleExpand = { artistExpanded = !artistExpanded },
+                onOpenArtist = { name -> onOpenArtist(name) }
             )
 
             // Listen row
@@ -302,11 +306,12 @@ private fun InfoMetricCard(
 
 @Composable
 private fun ArtistInfoCard(
-    artistName: String,
+    artistNames: List<String>,
     summary: String?,
     loading: Boolean,
     expanded: Boolean,
-    onToggleExpand: () -> Unit
+    onToggleExpand: () -> Unit,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     var hasOverflow by remember(summary) { mutableStateOf(false) }
 
@@ -328,16 +333,18 @@ private fun ArtistInfoCard(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Artist",
+                        text = if (artistNames.size > 1) "Artists" else "Artist",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = artistName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (artistNames.isEmpty()) {
+                        Text(
+                            text = "Unknown artist",
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (hasOverflow || expanded) {
                     TextButton(
@@ -352,6 +359,12 @@ private fun ArtistInfoCard(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                }
+            }
+            // One row per credited artist so a duet or multi-artist record never forces a guess.
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                artistNames.forEach { name ->
+                    ArtistCreditRow(name = name, onClick = { onOpenArtist(name) })
                 }
             }
             when {
@@ -380,6 +393,38 @@ private fun ArtistInfoCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ArtistCreditRow(name: String, onClick: () -> Unit) {
+    val interaction = remember(name) { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = "Open $name artist page",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
