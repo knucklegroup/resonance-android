@@ -18,10 +18,31 @@ android {
         buildConfig = true
         aidl = true
     }
+    // Release signing activates only when the keystore env is present
+    // (CI decodes ANDROID_KEYSTORE_BASE64 to that path). Local builds
+    // without it stay unsigned, exactly as before.
+    signingConfigs {
+        create("release") {
+            val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")
+            if (!keystoreFile.isNullOrBlank()) {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
+        }
+        release {
+            // Unsigned unless CI provides the keystore; keeps local
+            // `assembleRelease` output byte-identical to before.
+            if (!System.getenv("ANDROID_KEYSTORE_FILE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
