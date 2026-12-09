@@ -12,6 +12,7 @@ private val QUEUE_LOCK = Any()
 
 /** Encrypted local storage for the session, profile identity and pending scrobbles. */
 class SecureStore(context: Context) {
+    private val appContext: Context = context.applicationContext
     private val prefs = EncryptedSharedPreferences.create(
         context,
         "resonance_secure",
@@ -170,7 +171,7 @@ class SecureStore(context: Context) {
         prefs.edit().putBoolean("fetch_song_details_online", enabled).apply()
     }
 
-    /** Null means the user has not configured a source filter yet (allow all apps). */
+    /** Null means the user has not configured a source filter yet (music apps only). */
     fun selectedMediaPackages(): Set<String>? {
         if (!prefs.getBoolean("media_sources_configured", false)) return null
         return prefs.getStringSet("selected_media_packages", emptySet())?.toSet() ?: emptySet()
@@ -188,8 +189,18 @@ class SecureStore(context: Context) {
             .putBoolean("media_sources_configured", false).apply()
     }
 
-    fun isMediaSourceAllowed(packageName: String): Boolean =
-        selectedMediaPackages()?.contains(packageName) ?: true
+    /**
+     * Whether a media session from [packageName] may be scrobbled.
+     *
+     * Video, browser and social apps are always rejected: their "media sessions" are videos,
+     * news articles and feeds, not music. Everything else follows the user's selection, and an
+     * unconfigured install falls back to automatic music-app detection.
+     */
+    fun isMediaSourceAllowed(packageName: String): Boolean {
+        if (MediaApps.isKnownNonMusic(packageName)) return false
+        return selectedMediaPackages()?.contains(packageName)
+            ?: MediaApps.isMusicApp(appContext, packageName)
+    }
 
     /** Small persistent artwork URL index; image bytes themselves are cached by Coil on disk. */
     fun cachedArtworkUrls(username: String): Map<String, String> {

@@ -423,15 +423,6 @@ private fun FloatingMaterialPanel(
         )
     }
 
-    val glassSheen = if (dockStyle == DockStyle.LiquidGlass) {
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.14f else 0.42f),
-            0.30f to Color.White.copy(alpha = if (dark) 0.02f else 0.08f),
-            0.70f to Color.Transparent,
-            1f to Color.White.copy(alpha = if (dark) 0.06f else 0.18f)
-        )
-    } else null
-
     Surface(
         modifier = modifier
             .clip(shape)
@@ -448,7 +439,7 @@ private fun FloatingMaterialPanel(
         color = if (useNativeLiquidGlass || useHaze) Color.Transparent else surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = border,
-        shadowElevation = if (dockStyle == DockStyle.Solid) 4.dp else 0.dp
+        shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.height(IntrinsicSize.Min)) {
             if (useNativeLiquidGlass) {
@@ -461,11 +452,7 @@ private fun FloatingMaterialPanel(
                     modifier = Modifier.matchParentSize()
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (glassSheen != null) Modifier.background(glassSheen) else Modifier)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
                 content()
             }
         }

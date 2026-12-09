@@ -2,6 +2,7 @@ package app.resonance.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,13 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
@@ -32,11 +33,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,9 +51,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,17 +72,13 @@ import app.resonance.ui.NowPlaying
 import app.resonance.ui.artworkUrlFor
 import app.resonance.ui.components.ArtworkImage
 import app.resonance.ui.components.Avatar
-import app.resonance.ui.components.BrandHeader
 import app.resonance.ui.components.BrandMark
 import app.resonance.ui.components.EmptyState
 import app.resonance.ui.components.EqualizerBars
-import app.resonance.ui.components.Eyebrow
 import app.resonance.ui.components.InlineMessage
 import app.resonance.ui.components.PageLoading
 import app.resonance.ui.components.ResonanceCard
-import app.resonance.ui.components.SectionHeader
 import app.resonance.ui.components.SongDetailsSheet
-import app.resonance.ui.components.StatStrip
 import app.resonance.ui.components.SwipeToDeleteScrobbleRow
 import app.resonance.ui.components.TrackRow
 import app.resonance.ui.components.formatCount
@@ -319,29 +322,49 @@ fun HomeScreen(
     val todayPlays = today?.optLong("total_plays", 0L)
     val todayArtists = today?.optLong("total_artists", 0L)
     val todayMinutes = today?.optLong("minutes", 0L)
+    val todayStreak = today?.optLong("streak_days", 0L) ?: 0L
+    val todayNewArtists = today?.optInt("new_artists", 0) ?: 0
+    var showAllRecommendations by rememberSaveable(username) { mutableStateOf(false) }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = retry,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = 4.dp,
+                top = 8.dp,
                 bottom = 28.dp + floatingBarBottomPadding
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            item {
+            item(key = "home-header") {
                 HomeHeader(
                     username = username,
                     displayName = displayName,
                     avatar = avatar,
+                    nowPlaying = nowPlaying,
+                    nowPlayingArtwork = nowPlayingArtwork,
+                    isLive = nowPlaying != null || (detectionEnabled && listenerConnected),
                     onOpenProfile = onOpenProfile,
-                    onRequestLogin = onRequestLogin
+                    onRequestLogin = onRequestLogin,
+                    onOpenActiveTrack = if (nowPlaying != null) {
+                        {
+                            val seedJson = JSONObject()
+                                .put("track", nowPlaying.track)
+                                .put("artist", nowPlaying.artist)
+                                .apply {
+                                    if (!nowPlaying.album.isNullOrBlank()) put("album", nowPlaying.album)
+                                }
+                            selectedSongJson = seedJson.toString()
+                            selectedSongArtwork = nowPlayingArtwork ?: nowPlaying.artwork
+                        }
+                    } else null
                 )
             }
 
@@ -351,18 +374,10 @@ fun HomeScreen(
                 item { WelcomeFeatures() }
                 item { FooterNote() }
             } else {
-                if (nowPlaying != null) {
-                    item {
-                        NowPlayingHero(
-                            nowPlaying = nowPlaying,
-                            artwork = nowPlayingArtwork
-                        )
-                    }
-                }
                 if (!detectionEnabled) {
-                    item { DetectionPrompt(onEnableDetection) }
+                    item(key = "detection-prompt") { DetectionPrompt(onEnableDetection) }
                 } else if (!listenerConnected) {
-                    item {
+                    item(key = "listener-prompt") {
                         ListenerDisconnectedPrompt(
                             onReconnect = onReconnectListener,
                             onOpenSettings = onEnableDetection
@@ -370,117 +385,132 @@ fun HomeScreen(
                     }
                 }
                 if (error != null && recent != null) {
-                    item { InlineMessage("Couldn't refresh. Showing your saved listening activity.", error = true) }
+                    item(key = "refresh-error") {
+                        InlineMessage("Couldn't refresh. Showing your saved listening activity.", error = true)
+                    }
                 }
                 if (deleteError != null) {
-                    item { InlineMessage(deleteError ?: "", error = true) }
+                    item(key = "delete-error") {
+                        InlineMessage(deleteError ?: "", error = true)
+                    }
                 }
 
-                item {
-                    SectionHeader(
-                        title = "Today",
-                        supporting = "Your listening since midnight",
-                        action = {
-                            TextButton(onClick = onOpenStats) { Text("Details") }
-                        }
-                    )
-                }
-                item {
-                    StatStrip(
-                        listOf(
-                            (todayPlays?.let(::formatCount) ?: "—") to "Scrobbles",
-                            (todayArtists?.let(::formatCount) ?: "—") to "Artists",
-                            (todayMinutes?.let(::formatMinutes) ?: "—") to "Listening"
+                item(key = "today-section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HomeSectionHeaderRow(
+                            title = "Today",
+                            subtitle = "Your listening since midnight",
+                            actionLabel = "Details",
+                            onAction = onOpenStats
                         )
-                    )
-                }
-
-                item {
-                    SectionHeader(
-                        title = "Recently played",
-                        action = {
-                            TextButton(onClick = onOpenHistory) { Text("See all") }
-                        }
-                    )
-                }
-                item {
-                    when {
-                        recent == null && loading -> PageLoading("Loading your scrobbles")
-                        recent == null -> EmptyState(
-                            icon = Icons.Rounded.CloudOff,
-                            title = "Couldn't load your history",
-                            body = error ?: "Check your connection and try again.",
-                            actionLabel = "Try again",
-                            onAction = retry
-                        )
-                        recentItems.isEmpty() -> EmptyState(
-                            icon = Icons.Rounded.MusicNote,
-                            title = "No scrobbles yet",
-                            body = "Start playing music in another app with detection enabled, and your listens will appear here."
-                        )
-                        else -> RecentList(
-                            items = recentItems,
-                            artworkUrls = artworkUrls,
-                            onSelectSong = { item, artwork ->
-                                selectedSongJson = item.toString()
-                                selectedSongArtwork = artwork
-                            },
-                            revealedKey = revealedKey,
-                            deletingKey = deletingKey,
-                            onRevealChange = { key -> revealedKey = key },
-                            onDelete = { item, key -> deleteListen(item, key) }
+                        TodayBentoCard(
+                            scrobbles = todayPlays?.let(::formatCount) ?: "—",
+                            artists = todayArtists?.let(::formatCount) ?: "—",
+                            listening = todayMinutes?.let(::formatMinutes) ?: "—",
+                            streakDays = todayStreak,
+                            newArtists = todayNewArtists,
+                            latestListenTime = recentItems.firstOrNull()
+                                ?.optString("listened_at")
+                                ?.takeIf { it.isNotBlank() && it != "null" }
+                                ?.let(::formatListenTime),
+                            onOpenStats = onOpenStats
                         )
                     }
                 }
 
-                item {
-                    SectionHeader(
-                        title = "Made for you",
-                        supporting = recommendationMeta,
-                        action = {
-                            IconButton(onClick = retry, enabled = !refreshing) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "Refresh recommendations",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                item(key = "recent-section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HomeSectionHeaderRow(
+                            title = "Recently played",
+                            subtitle = null,
+                            actionLabel = "See all",
+                            onAction = onOpenHistory
+                        )
+                        when {
+                            recent == null && loading -> PageLoading("Loading your scrobbles")
+                            recent == null -> EmptyState(
+                                icon = Icons.Rounded.CloudOff,
+                                title = "Couldn't load your history",
+                                body = error ?: "Check your connection and try again.",
+                                actionLabel = "Try again",
+                                onAction = retry
+                            )
+                            recentItems.isEmpty() -> EmptyState(
+                                icon = Icons.Rounded.MusicNote,
+                                title = "No scrobbles yet",
+                                body = "Start playing music in another app with detection enabled, and your listens will appear here."
+                            )
+                            else -> RecentTracksCard(
+                                items = recentItems,
+                                nowPlaying = nowPlaying,
+                                artworkUrls = artworkUrls,
+                                onSelectSong = { item, artwork ->
+                                    selectedSongJson = item.toString()
+                                    selectedSongArtwork = artwork
+                                },
+                                revealedKey = revealedKey,
+                                deletingKey = deletingKey,
+                                onRevealChange = { key -> revealedKey = key },
+                                onDelete = { item, key -> deleteListen(item, key) }
+                            )
+                        }
+                    }
+                }
+
+                item(key = "made-for-you-section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MadeForYouHeader(
+                            meta = recommendationMeta,
+                            refreshing = refreshing,
+                            onRefresh = retry
+                        )
+                        if (recommendationError != null && recommendations != null) {
+                            InlineMessage(
+                                "Recommendations couldn't refresh. Showing saved picks.",
+                                error = false
+                            )
+                        }
+                        when {
+                            recommendations == null && loading -> PageLoading("Finding your next favourites")
+                            recommendations == null -> EmptyState(
+                                icon = Icons.Rounded.GraphicEq,
+                                title = "Recommendations are warming up",
+                                body = recommendationError
+                                    ?: "Resonance needs a little listening history before it can suggest tracks."
+                            )
+                            recommendations?.isEmpty() == true -> EmptyState(
+                                icon = Icons.Rounded.GraphicEq,
+                                title = "No picks yet",
+                                body = "Keep listening; Audra will suggest tracks as your history grows."
+                            )
+                            else -> {
+                                val allPicks = recommendations.orEmpty()
+                                val visiblePicks = if (showAllRecommendations) allPicks else allPicks.take(4)
+                                RecommendationGrid(
+                                    items = visiblePicks,
+                                    artworkUrls = artworkUrls,
+                                    onSelectSong = { item, artwork ->
+                                        selectedSongJson = item.toString()
+                                        selectedSongArtwork = artwork
+                                    }
                                 )
+                                if (allPicks.size > 4) {
+                                    TextButton(
+                                        onClick = { showAllRecommendations = !showAllRecommendations },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) {
+                                        Text(
+                                            if (showAllRecommendations) "Show fewer"
+                                            else "Show all ${allPicks.size}"
+                                        )
+                                    }
+                                }
                             }
                         }
-                    )
-                }
-                if (recommendationError != null && recommendations != null) {
-                    item {
-                        InlineMessage(
-                            "Recommendations couldn't refresh. Showing saved picks.",
-                            error = false
-                        )
                     }
                 }
-                item {
-                    when {
-                        recommendations == null && loading -> PageLoading("Finding your next favourites")
-                        recommendations == null -> EmptyState(
-                            icon = Icons.Rounded.GraphicEq,
-                            title = "Recommendations are warming up",
-                            body = recommendationError
-                                ?: "Resonance needs a little listening history before it can suggest tracks."
-                        )
-                        recommendations?.isEmpty() == true -> EmptyState(
-                            icon = Icons.Rounded.GraphicEq,
-                            title = "No picks yet",
-                            body = "Keep listening; Audra will suggest tracks as your history grows."
-                        )
-                        else -> RecommendationRow(
-                            items = recommendations.orEmpty(),
-                            artworkUrls = artworkUrls,
-                            onSelectSong = { item, artwork ->
-                                selectedSongJson = item.toString()
-                                selectedSongArtwork = artwork
-                            }
-                        )
-                    }
-                }
-                item { FooterNote() }
+
+                item(key = "footer-note") { FooterNote() }
             }
         }
     }
@@ -512,94 +542,486 @@ private fun HomeHeader(
     username: String?,
     displayName: String?,
     avatar: String?,
+    nowPlaying: NowPlaying?,
+    nowPlayingArtwork: String?,
+    isLive: Boolean,
     onOpenProfile: () -> Unit,
-    onRequestLogin: () -> Unit
+    onRequestLogin: () -> Unit,
+    onOpenActiveTrack: (() -> Unit)?
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BrandHeader(
-            trailing = {
-                if (username != null) {
-                    Avatar(
-                        image = avatar,
-                        name = displayName ?: username,
-                        size = 42.dp,
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val bgColor = MaterialTheme.colorScheme.background
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BrandMark(size = 26.dp, tint = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    text = "resonance",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (username != null && isLive) {
+                    Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenProfile)
-                    )
-                } else {
-                    TextButton(onClick = onRequestLogin) { Text("Sign in") }
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(
+                                1.dp,
+                                primaryColor.copy(alpha = 0.35f),
+                                RoundedCornerShape(50)
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(primaryColor)
+                        )
+                        Text(
+                            text = "LIVE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp
+                            ),
+                            color = primaryColor
+                        )
+                    }
                 }
             }
-        )
-        Spacer(Modifier.height(16.dp))
+
+            if (username != null) {
+                Box(modifier = Modifier.size(42.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .border(1.5.dp, primaryColor.copy(alpha = 0.45f), CircleShape)
+                            .clickable(role = Role.Button, onClick = onOpenProfile),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Avatar(
+                            image = avatar,
+                            name = displayName ?: username,
+                            size = 38.dp
+                        )
+                    }
+                    if (nowPlaying?.isPlaying == true) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .align(Alignment.BottomEnd)
+                                .clip(CircleShape)
+                                .background(bgColor)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .background(primaryColor)
+                        )
+                    }
+                }
+            } else {
+                TextButton(onClick = onRequestLogin) { Text("Sign in") }
+            }
+        }
+
         if (username != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (nowPlaying?.isPlaying == true) {
+                            EqualizerBars(color = primaryColor)
+                        }
+                        Text(
+                            text = when {
+                                nowPlaying?.isPlaying == true -> "Listening"
+                                nowPlaying != null -> "Paused"
+                                else -> "Ready to scrobble"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = if (nowPlaying?.isPlaying == true) primaryColor
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = displayName ?: username,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.8).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (nowPlaying != null) {
+                    Surface(
+                        modifier = Modifier
+                            .widthIn(min = 128.dp, max = 216.dp)
+                            .then(
+                                if (onOpenActiveTrack != null) {
+                                    Modifier.clickable(role = Role.Button, onClick = onOpenActiveTrack)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ArtworkImage(
+                                model = nowPlayingArtwork ?: nowPlaying.artwork,
+                                contentDescription = "Active track cover",
+                                modifier = Modifier.size(28.dp),
+                                cornerRadius = 8.dp
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = if (nowPlaying.isPlaying) "ACTIVE" else "PAUSED",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = primaryColor
+                                )
+                                Text(
+                                    text = nowPlaying.track,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Home",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.8).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+}
+
+@Composable
+private fun HomeSectionHeaderRow(
+    title: String,
+    subtitle: String?,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Listening",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button, onClick = onAction)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = displayName ?: username,
-                style = MaterialTheme.typography.displaySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary
             )
-        } else {
-            Text(
-                text = "Your listening archive",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
             )
-            Text(text = "Every listen, kept", style = MaterialTheme.typography.displaySmall)
         }
     }
 }
 
 @Composable
-private fun NowPlayingHero(nowPlaying: NowPlaying, artwork: String?) {
-    ResonanceCard(
+private fun TodayBentoCard(
+    scrobbles: String,
+    artists: String,
+    listening: String,
+    streakDays: Long,
+    newArtists: Int,
+    latestListenTime: String?,
+    onOpenStats: () -> Unit
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(16.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ArtworkImage(
-                model = artwork ?: nowPlaying.artwork,
-                contentDescription = "Now playing artwork",
-                modifier = Modifier.size(84.dp),
-                cornerRadius = 12.dp
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("Now playing")
-                    Spacer(Modifier.weight(1f))
-                    if (nowPlaying.isPlaying) EqualizerBars()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TodayMetricTile(
+                    value = scrobbles,
+                    label = "Scrobbles",
+                    accentColor = primaryColor.copy(alpha = 0.72f),
+                    onClick = onOpenStats,
+                    modifier = Modifier.weight(1f)
+                )
+                VerticalDivider(
+                    modifier = Modifier.height(46.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                TodayMetricTile(
+                    value = artists,
+                    label = "Artists",
+                    accentColor = primaryColor.copy(alpha = 0.72f),
+                    onClick = onOpenStats,
+                    modifier = Modifier.weight(1f)
+                )
+                VerticalDivider(
+                    modifier = Modifier.height(46.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                TodayMetricTile(
+                    value = listening,
+                    label = "Listening",
+                    accentColor = primaryColor.copy(alpha = 0.72f),
+                    onClick = onOpenStats,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (latestListenTime != null || streakDays > 0L || newArtists > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(primaryColor)
+                        )
+                        val leftText = buildAnnotatedString {
+                            if (latestListenTime != null) {
+                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                                    append("Latest listen: ")
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                ) {
+                                    append(latestListenTime)
+                                }
+                            } else {
+                                withStyle(
+                                    SpanStyle(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                ) {
+                                    append("$streakDays-day streak")
+                                }
+                            }
+                        }
+                        Text(
+                            text = leftText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                    val rightLabel = when {
+                        newArtists > 0 -> "+$newArtists new artists"
+                        streakDays > 0L && latestListenTime != null -> "$streakDays-day streak"
+                        else -> "Updated today"
+                    }
+                    Text(
+                        text = rightLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = primaryColor
+                    )
                 }
-                Text(
-                    text = nowPlaying.track,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayMetricTile(
+    value: String,
+    label: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .width(24.dp)
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(accentColor)
+        )
+    }
+}
+
+@Composable
+private fun MadeForYouHeader(
+    meta: String,
+    refreshing: Boolean,
+    onRefresh: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Made for you",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
                 )
                 Text(
-                    text = nowPlaying.artist,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!nowPlaying.album.isNullOrBlank()) {
-                    Text(
-                        text = nowPlaying.album,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
+        }
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                .clickable(enabled = !refreshing, role = Role.Button, onClick = onRefresh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "Refresh recommendations",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -769,8 +1191,9 @@ private fun FeatureRow(icon: ImageVector, title: String, body: String) {
 }
 
 @Composable
-private fun RecentList(
+private fun RecentTracksCard(
     items: List<JSONObject>,
+    nowPlaying: NowPlaying?,
     artworkUrls: Map<String, String>,
     onSelectSong: (JSONObject, String?) -> Unit,
     revealedKey: String?,
@@ -778,30 +1201,63 @@ private fun RecentList(
     onRevealChange: (String?) -> Unit,
     onDelete: (JSONObject, String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.Top) {
-        items.forEachIndexed { index, item ->
-            val artist = item.optString("artist", "Unknown artist")
-            val track = item.optString("track", "Unknown track")
-            val album = item.optString("album").takeIf { it.isNotBlank() && it != "null" }
-            val artwork = artworkUrls.artworkUrlFor(artist, track)
-            val rowKey = listenKey(item)
-            SwipeToDeleteScrobbleRow(
-                itemKey = rowKey,
-                enabled = item.optString("id").isNotBlank(),
-                revealed = revealedKey == rowKey,
-                deleting = deletingKey == rowKey,
-                onRevealChange = { open -> onRevealChange(if (open) rowKey else null) },
-                onDelete = { onDelete(item, rowKey) }
-            ) { _ ->
-                TrackRow(
-                    track = track,
-                    artist = artist,
-                    album = album,
-                    artwork = artwork,
-                    trailing = formatListenTime(item.optString("listened_at")),
-                    showDivider = index < items.lastIndex,
-                    onClick = { onSelectSong(item, artwork) }
-                )
+    val cardColor = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        color = cardColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Top
+        ) {
+            items.forEachIndexed { index, item ->
+                val artist = item.optString("artist", "Unknown artist")
+                val track = item.optString("track", "Unknown track")
+                val album = item.optString("album").takeIf { it.isNotBlank() && it != "null" }
+                val artwork = artworkUrls.artworkUrlFor(artist, track)
+                val rowKey = listenKey(item)
+                val isActiveTrack = nowPlaying?.let {
+                    it.track.equals(track, ignoreCase = true) && it.artist.equals(artist, ignoreCase = true)
+                } == true
+                SwipeToDeleteScrobbleRow(
+                    itemKey = rowKey,
+                    enabled = item.optString("id").isNotBlank(),
+                    revealed = revealedKey == rowKey,
+                    deleting = deletingKey == rowKey,
+                    foregroundColor = cardColor,
+                    onRevealChange = { open -> onRevealChange(if (open) rowKey else null) },
+                    onDelete = { onDelete(item, rowKey) }
+                ) { wrapClick ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(
+                                if (isActiveTrack) {
+                                    Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(horizontal = if (isActiveTrack) 6.dp else 0.dp)
+                    ) {
+                        TrackRow(
+                            track = track,
+                            artist = artist,
+                            album = album,
+                            artwork = artwork,
+                            trailing = formatListenTime(item.optString("listened_at")),
+                            showDivider = index < items.lastIndex,
+                            onClick = wrapClick { onSelectSong(item, artwork) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -820,26 +1276,35 @@ private fun JSONArray.withoutListenId(listenId: String): JSONArray =
     )
 
 @Composable
-private fun RecommendationRow(
+private fun RecommendationGrid(
     items: List<JSONObject>,
     artworkUrls: Map<String, String>,
     onSelectSong: (JSONObject, String?) -> Unit
 ) {
-    LazyRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 4.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(count = items.size) { index ->
-            val item = items[index]
-            val artist = item.optString("artist", "Unknown artist")
-            val track = item.optString("track", "Unknown track")
-            val artwork = artworkUrls.artworkUrlFor(artist, track)
-            RecommendationCard(
-                item = item,
-                artwork = artwork,
-                onClick = { onSelectSong(item, artwork) }
-            )
+        items.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowItems.forEach { item ->
+                    val artist = item.optString("artist", "Unknown artist")
+                    val track = item.optString("track", "Unknown track")
+                    val artwork = artworkUrls.artworkUrlFor(artist, track)
+                    RecommendationCard(
+                        item = item,
+                        artwork = artwork,
+                        onClick = { onSelectSong(item, artwork) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -848,31 +1313,35 @@ private fun RecommendationRow(
 private fun RecommendationCard(
     item: JSONObject,
     artwork: String?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val artist = item.optString("artist", "Unknown artist")
     val track = item.optString("track", "Unknown track")
     val score = item.optDouble("score", 0.0).coerceIn(0.0, 1.0)
     Surface(
-        modifier = Modifier
-            .width(168.dp)
-            .clip(MaterialTheme.shapes.large)
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ArtworkImage(
                 model = artwork,
                 contentDescription = "Artwork for $track by $artist",
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                cornerRadius = 8.dp
+                cornerRadius = 16.dp
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = track,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -884,32 +1353,42 @@ private fun RecommendationCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Match",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    formatScore(score),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Match",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = formatScore(score),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Box(
                     Modifier
-                        .fillMaxWidth(score.toFloat())
-                        .height(4.dp)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(score.toFloat().coerceAtLeast(0.06f))
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
             }
         }
     }
@@ -917,18 +1396,28 @@ private fun RecommendationCard(
 
 @Composable
 private fun FooterNote() {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+        contentAlignment = Alignment.Center
     ) {
-        BrandMark(size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "Synced with ${ResonanceServer.hostLabel()}",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BrandMark(size = 14.dp, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = "Synced with ${ResonanceServer.hostLabel()}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 

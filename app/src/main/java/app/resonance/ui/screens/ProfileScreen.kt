@@ -1,5 +1,6 @@
 package app.resonance.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -98,6 +99,7 @@ import app.resonance.data.GitHubUpdateChecker
 import app.resonance.data.ResonanceApi
 import app.resonance.data.ResonanceServer
 import app.resonance.data.SecureStore
+import app.resonance.data.MediaApps
 import app.resonance.data.songdetails.StreamingLinkBuilder
 import app.resonance.data.songdetails.StreamingService
 import app.resonance.discord.DiscordPresence
@@ -195,7 +197,7 @@ fun ProfileScreen(
     var installedStreaming by remember(context) { mutableStateOf<Set<StreamingService>>(emptySet()) }
     LaunchedEffect(context) {
         val (apps, streaming) = withContext(Dispatchers.IO) {
-            discoverMediaApps(context.packageManager, context.packageName) to
+            discoverMediaApps(context, context.packageManager, context.packageName) to
                 detectInstalledStreamingServices(context.packageManager)
         }
         launchableApps = apps
@@ -211,7 +213,7 @@ fun ProfileScreen(
         }
     }
     val sourceSummary = when {
-        savedMediaApps == null -> "All supported apps"
+        savedMediaApps == null -> "Automatic · music apps only"
         savedMediaApps!!.isEmpty() -> "No apps selected"
         else -> "${savedMediaApps!!.size} apps selected"
     }
@@ -1393,7 +1395,7 @@ private fun MediaAppsSheet(
         ) {
             Text("Scrobble from apps", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Only apps that advertise audio/video playback or a media session are listed. Unselected apps are ignored.",
+                "Video players, browsers and social feeds are never scrobbled, even if selected. Leave everything off to detect music apps automatically.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1591,14 +1593,13 @@ private fun visibilityLabel(value: String): String = when (value) {
     else -> value.replaceFirstChar { it.uppercase() }
 }
 
-private fun discoverMediaApps(packageManager: PackageManager, ownPackage: String): List<Pair<String, String>> {
+private fun discoverMediaApps(context: Context, packageManager: PackageManager, ownPackage: String): List<Pair<String, String>> {
     val mediaPackages = linkedSetOf<String>()
+    // Only an app that exposes a media session can ever be scrobbled, so the chooser lists
+    // music-category launchers, legacy MUSIC_PLAYER intents, media session services and known players.
     val mediaIntents = listOf(
-        Intent(Intent.ACTION_VIEW).setType("audio/*"),
-        Intent(Intent.ACTION_GET_CONTENT).setType("audio/*"),
-        Intent(Intent.ACTION_VIEW).setType("video/*"),
-        Intent(Intent.ACTION_GET_CONTENT).setType("video/*"),
-        Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_MUSIC")
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
+        Intent("android.intent.action.MUSIC_PLAYER")
     )
     mediaIntents.forEach { intent ->
         packageManager.queryIntentActivities(intent, 0).forEach { info ->
@@ -1614,9 +1615,14 @@ private fun discoverMediaApps(packageManager: PackageManager, ownPackage: String
             info.serviceInfo?.packageName?.let(mediaPackages::add)
         }
     }
+    // A few players declare none of the above; include them when installed.
+    packageManager.getInstalledApplications(0).forEach { info ->
+        if (MediaApps.isKnownMusic(info.packageName)) mediaPackages += info.packageName
+    }
     return mediaPackages
         .asSequence()
         .filter { it != ownPackage }
+        .filter { MediaApps.isMusicApp(context, it) }
         .mapNotNull { packageName ->
             runCatching {
                 packageName to packageManager.getApplicationLabel(
