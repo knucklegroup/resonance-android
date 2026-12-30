@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -52,25 +53,17 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PeopleAlt
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import app.resonance.ui.kit.RButton
+import app.resonance.ui.kit.RDialog
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RIconButton
+import app.resonance.ui.kit.RModalSheet
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.RTextField
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -96,6 +89,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -124,6 +118,9 @@ import app.resonance.ui.screens.ProfileScreen
 import app.resonance.ui.screens.StatsScreen
 import app.resonance.ui.theme.DockStyle
 import app.resonance.ui.theme.LocalResonanceDarkTheme
+import app.resonance.ui.theme.cardRimColor
+import app.resonance.ui.theme.dividerHairlineColor
+import app.resonance.ui.components.pressFeedback
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -159,27 +156,60 @@ private val Destinations = listOf(
 )
 
 @Composable
-private fun RowScope.AppNavigationItems(selected: Int, onSelect: (Int) -> Unit) {
-    Destinations.forEach { destination ->
-        val active = selected == destination.id
-        NavigationBarItem(
-            selected = active,
-            onClick = { onSelect(destination.id) },
-            icon = {
-                Icon(
-                    imageVector = if (active) destination.selectedIcon else destination.unselectedIcon,
-                    contentDescription = destination.label
-                )
-            },
-            label = { Text(destination.label) },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.primary,
-                selectedTextColor = MaterialTheme.colorScheme.primary,
-                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
-                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+private fun AppBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RTheme.colors.surface)
+            .navigationBarsPadding()
+            .height(64.dp)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Destinations.forEach { destination ->
+            val active = selected == destination.id
+            val tint by animateColorAsState(
+                targetValue = if (active) RTheme.colors.accent else RTheme.colors.inkMuted,
+                animationSpec = tween(durationMillis = 150, easing = DockEaseOut),
+                label = "nav-tint-${destination.id}"
             )
-        )
+            val pillAlpha by animateColorAsState(
+                targetValue = if (active) RTheme.colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+                animationSpec = tween(durationMillis = 150, easing = DockEaseOut),
+                label = "nav-pill-${destination.id}"
+            )
+            val interactionSource = remember { MutableInteractionSource() }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(vertical = 6.dp, horizontal = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(pillAlpha)
+                    .pressFeedback(interactionSource, pressedScale = 0.93f, hoverScale = 1.02f)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onSelect(destination.id) }
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+            ) {
+                RIcon(
+                    imageVector = if (active) destination.selectedIcon else destination.unselectedIcon,
+                    contentDescription = destination.label,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+                RText(
+                    text = destination.label,
+                    style = RTheme.type.labelSmall.copy(fontSize = 10.5.sp),
+                    color = tint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -258,7 +288,8 @@ private fun FloatingDockBar(
     val density = LocalDensity.current
     val count = Destinations.size
     val currentPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
-    val pillShape = RoundedCornerShape(20.dp)
+    // Concentric with FloatingMaterialPanel (28.dp outer - 6.dp padding = 22.dp pill).
+    val pillShape = RoundedCornerShape(22.dp)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -271,28 +302,20 @@ private fun FloatingDockBar(
         val pillBrush = when (dockStyle) {
             DockStyle.LiquidGlass -> Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (dark) 0.19f else 0.72f),
-                    Color.White.copy(alpha = if (dark) 0.08f else 0.36f)
+                    Color.White.copy(alpha = if (dark) 0.19f else 0.82f),
+                    Color.White.copy(alpha = if (dark) 0.10f else 0.56f)
                 )
             )
             DockStyle.Frosted, DockStyle.Solid -> Brush.verticalGradient(
                 listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
+                    RTheme.colors.surfaceHigh,
+                    RTheme.colors.surfaceHigh
                 )
             )
         }
-        val pillBorder = if (dockStyle == DockStyle.LiquidGlass) {
-            BorderStroke(
-                width = 0.8.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.40f else 0.94f),
-                        Color.White.copy(alpha = if (dark) 0.08f else 0.24f)
-                    )
-                )
-            )
-        } else null
+        val pillShadow = if (dockStyle == DockStyle.LiquidGlass) {
+            if (dark) 0.dp else 4.dp
+        } else 0.dp
 
         // Read pagerState offset inside graphicsLayer so swiping never triggers recomposition.
         Box(
@@ -301,13 +324,31 @@ private fun FloatingDockBar(
                     val progress = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                         .coerceIn(0f, (count - 1).toFloat())
                     translationX = slotWidthPx * progress
+                    shadowElevation = pillShadow.toPx()
+                    shape = pillShape
+                    clip = true
                 }
                 .width(slotWidth)
                 .fillMaxHeight()
-                .clip(pillShape)
                 .background(pillBrush)
-                .then(if (pillBorder != null) Modifier.border(pillBorder, pillShape) else Modifier)
-        )
+        ) {
+            if (dockStyle == DockStyle.LiquidGlass) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (dark) 0.16f else 0.42f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -316,8 +357,8 @@ private fun FloatingDockBar(
             Destinations.forEachIndexed { pageIndex, destination ->
                 val active = currentPage == pageIndex
                 val contentColor by animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (active) RTheme.colors.accent
+                    else RTheme.colors.inkMuted,
                     animationSpec = tween(durationMillis = 150, easing = DockEaseOut),
                     label = "dock-content-${destination.id}"
                 )
@@ -326,6 +367,7 @@ private fun FloatingDockBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .pressFeedback(interactionSource, pressedScale = 0.90f, hoverScale = 1.03f)
                         .clip(pillShape)
                         .clickable(
                             interactionSource = interactionSource,
@@ -333,17 +375,20 @@ private fun FloatingDockBar(
                             onClick = { onSelectPage(pageIndex) }
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
                 ) {
-                    Icon(
+                    RIcon(
                         imageVector = if (active) destination.selectedIcon else destination.unselectedIcon,
                         contentDescription = destination.label,
                         tint = contentColor,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
-                    Text(
+                    RText(
                         text = destination.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        style = RTheme.type.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                        ),
                         color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -367,17 +412,17 @@ private fun FloatingMaterialPanel(
     content: @Composable () -> Unit
 ) {
     val dark = LocalResonanceDarkTheme.current
-    val pageBackground = MaterialTheme.colorScheme.background
-    val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val pageBackground = RTheme.colors.canvas
+    val surface = RTheme.colors.surface
     val useNativeLiquidGlass = dockStyle == DockStyle.LiquidGlass &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val useHaze = dockStyle == DockStyle.Frosted ||
         (dockStyle == DockStyle.LiquidGlass && !useNativeLiquidGlass)
 
     val liquidTint = if (dark) {
-        Color(0xFF14161C).copy(alpha = 0.24f)
+        Color(0xFF12141B).copy(alpha = 0.28f)
     } else {
-        Color(0xFFFFFFFF).copy(alpha = 0.34f)
+        Color(0xFFFFFFFF).copy(alpha = 0.30f)
     }
 
     val hazeStyle = remember(pageBackground, surface, blurRadiusDp, dockStyle, dark) {
@@ -385,9 +430,9 @@ private fun FloatingMaterialPanel(
             DockStyle.LiquidGlass -> HazeStyle(
                 backgroundColor = pageBackground,
                 tint = HazeTint(liquidTint),
-                blurRadius = (blurRadiusDp * 0.45f).coerceIn(6f, 18f).dp,
+                blurRadius = (blurRadiusDp * 0.52f).coerceIn(8f, 20f).dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(surface.copy(alpha = 0.88f))
+                fallbackTint = HazeTint(surface.copy(alpha = 0.86f))
             )
             DockStyle.Frosted -> HazeStyle(
                 backgroundColor = pageBackground,
@@ -406,34 +451,21 @@ private fun FloatingMaterialPanel(
         }
     }
 
-    val border = when (dockStyle) {
-        DockStyle.LiquidGlass -> BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = if (dark) 0.48f else 0.95f),
-                    Color.White.copy(alpha = if (dark) 0.10f else 0.28f),
-                    Color.White.copy(alpha = if (dark) 0.24f else 0.60f)
-                )
-            )
-        )
-        DockStyle.Frosted, DockStyle.Solid -> BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant
-        )
+    val glassShadow = when (dockStyle) {
+        DockStyle.LiquidGlass -> if (dark) 18.dp else 14.dp
+        DockStyle.Frosted -> 10.dp
+        DockStyle.Solid -> 8.dp
     }
 
-    val glassSheen = if (dockStyle == DockStyle.LiquidGlass) {
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (dark) 0.14f else 0.42f),
-            0.30f to Color.White.copy(alpha = if (dark) 0.02f else 0.08f),
-            0.70f to Color.Transparent,
-            1f to Color.White.copy(alpha = if (dark) 0.06f else 0.18f)
-        )
-    } else null
-
-    Surface(
+    RSurface(
         modifier = modifier
+            .graphicsLayer {
+                shadowElevation = glassShadow.toPx()
+                this.shape = shape
+                clip = false
+                ambientShadowColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.16f)
+                spotShadowColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.20f)
+            }
             .clip(shape)
             .then(
                 if (useHaze) {
@@ -446,9 +478,8 @@ private fun FloatingMaterialPanel(
             ),
         shape = shape,
         color = if (useNativeLiquidGlass || useHaze) Color.Transparent else surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = border,
-        shadowElevation = if (dockStyle == DockStyle.Solid) 4.dp else 0.dp
+        contentColor = RTheme.colors.ink,
+        shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.height(IntrinsicSize.Min)) {
             if (useNativeLiquidGlass) {
@@ -460,12 +491,23 @@ private fun FloatingMaterialPanel(
                     tintColor = liquidTint,
                     modifier = Modifier.matchParentSize()
                 )
+            } else if (dockStyle == DockStyle.LiquidGlass) {
+                // Soft fallback Fresnel glaze on API < 33 so Liquid Glass stays luminous.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (dark) 0.12f else 0.36f),
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (dark) 0.04f else 0.16f)
+                                )
+                            )
+                        )
+                )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (glassSheen != null) Modifier.background(glassSheen) else Modifier)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
                 content()
             }
         }
@@ -614,37 +656,22 @@ fun ResonanceApp(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                if (!floatingNavigationBarEnabled) {
-                    Column(Modifier.swipeToChangePage(pagerState)) {
-                        if (nowPlaying != null) {
-                            NowPlayingStrip(
-                                nowPlaying = nowPlaying,
-                                artwork = nowPlayingArtwork,
-                                onClick = { navigateToDestination(0) }
-                            )
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                        )
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 0.dp
-                        ) {
-                            AppNavigationItems(selected) { navigateToDestination(it) }
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            val layoutDirection = LocalLayoutDirection.current
-            val topInset = innerPadding.calculateTopPadding()
+    val statusTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val navStartInset = WindowInsets.navigationBars.asPaddingValues().calculateStartPadding(layoutDirection)
+    val navEndInset = WindowInsets.navigationBars.asPaddingValues().calculateEndPadding(layoutDirection)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(RTheme.colors.canvas)
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            val topInset = statusTopInset
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .then(
                         when {
                             useNativeLiquidGlass -> Modifier.liquidGlassSource(liquidGlassState)
@@ -652,12 +679,8 @@ fun ResonanceApp(
                             else -> Modifier
                         }
                     )
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = if (floatingNavigationBarEnabled) 0.dp else innerPadding.calculateBottomPadding()
-                    ),
+                    .background(RTheme.colors.canvas)
+                    .padding(start = navStartInset, end = navEndInset)
             ) {
                 HorizontalPager(
                     state = pagerState,
@@ -810,6 +833,20 @@ fun ResonanceApp(
                     }
                 }
             }
+
+            if (!floatingNavigationBarEnabled) {
+                Column(Modifier.swipeToChangePage(pagerState)) {
+                    if (nowPlaying != null) {
+                        NowPlayingStrip(
+                            nowPlaying = nowPlaying,
+                            artwork = nowPlayingArtwork,
+                            onClick = { navigateToDestination(0) }
+                        )
+                    }
+                    RHairline(color = dividerHairlineColor())
+                    AppBottomBar(selected) { navigateToDestination(it) }
+                }
+            }
         }
 
         if (floatingNavigationBarEnabled) {
@@ -825,8 +862,8 @@ fun ResonanceApp(
             ) {
                 FloatingMaterialPanel(
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    cornerRadiusDp = 26,
+                    shape = RoundedCornerShape(28.dp),
+                    cornerRadiusDp = 28,
                     hazeState = hazeState,
                     liquidGlassState = liquidGlassState,
                     dockStyle = dockStyle,
@@ -840,12 +877,12 @@ fun ResonanceApp(
                                 onClick = { navigateToDestination(0) },
                                 floating = true
                             )
-                            HorizontalDivider(
+                            RHairline(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 color = if (dockStyle == DockStyle.LiquidGlass) {
                                     Color.White.copy(alpha = if (dark) 0.12f else 0.36f)
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                    dividerHairlineColor()
                                 }
                             )
                         }
@@ -892,66 +929,43 @@ fun ResonanceApp(
 
     val availableUpdate = (updateStatus as? AppUpdateStatus.Available)?.update
     if (availableUpdate != null && dismissedUpdateVersion != availableUpdate.version) {
-        AlertDialog(
+        RDialog(
             onDismissRequest = { dismissedUpdateVersion = availableUpdate.version },
-            title = { Text("Update available") },
-            text = {
-                Text(
-                    "Resonance ${availableUpdate.version} is available. Open the official release page to download it. Android will handle installation and security checks.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            title = "Update available",
+            text = "Resonance ${availableUpdate.version} is available. Open the official release page to download it. Android will handle installation and security checks.",
+            confirmLabel = "Open release",
+            onConfirm = {
+                dismissedUpdateVersion = availableUpdate.version
+                onOpenRelease(availableUpdate.releasePageUrl)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    dismissedUpdateVersion = availableUpdate.version
-                    onOpenRelease(availableUpdate.releasePageUrl)
-                }) {
-                    Text("Open release")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { dismissedUpdateVersion = availableUpdate.version }) {
-                    Text("Later")
-                }
-            }
+            dismissLabel = "Later",
+            onDismiss = { dismissedUpdateVersion = availableUpdate.version }
         )
     }
 
     if (showBatteryPrompt && !batteryOptimizationExempt) {
-        AlertDialog(
+        RDialog(
             onDismissRequest = {
                 store.setBatteryOptimizationPromptShown(true)
                 showBatteryPrompt = false
             },
-            title = { Text("Keep music detection running") },
-            text = {
-                Text(
-                    "Android battery optimization can stop Resonance from seeing what's playing in the background. Allow unrestricted battery usage for reliable scrobbling.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            title = "Keep music detection running",
+            text = "Android battery optimization can stop Resonance from seeing what's playing in the background. Allow unrestricted battery usage for reliable scrobbling.",
+            confirmLabel = "Allow",
+            onConfirm = {
+                store.setBatteryOptimizationPromptShown(true)
+                showBatteryPrompt = false
+                onRequestBatteryOptimizationExemption()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.setBatteryOptimizationPromptShown(true)
-                    showBatteryPrompt = false
-                    onRequestBatteryOptimizationExemption()
-                }) {
-                    Text("Allow")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    store.setBatteryOptimizationPromptShown(true)
-                    showBatteryPrompt = false
-                }) {
-                    Text("Not now")
-                }
+            dismissLabel = "Not now",
+            onDismiss = {
+                store.setBatteryOptimizationPromptShown(true)
+                showBatteryPrompt = false
             }
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LoginSheet(
     onDismiss: () -> Unit,
@@ -959,7 +973,6 @@ private fun LoginSheet(
     onLoggedIn: (ResonanceApi.Session) -> Unit,
     onOpenWebsite: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -987,55 +1000,55 @@ private fun LoginSheet(
         runCatching { focusRequester.requestFocus() }
     }
 
-    ModalBottomSheet(
+    RModalSheet(
         onDismissRequest = { if (!busy) onDismiss() },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        dismissEnabled = !busy
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+                .padding(top = 6.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Wordmark()
-            Text("Welcome back", style = MaterialTheme.typography.headlineMedium)
-            Text(
+            RText("Welcome back", style = RTheme.type.headlineMedium)
+            RText(
                 "Sign in to sync your listening history, stats and recommendations.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
-            OutlinedTextField(
+            RTextField(
                 value = username,
                 onValueChange = { username = it; error = null },
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                label = { Text("Username") },
+                label = "Username",
+                placeholder = "Enter your username",
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next
                 )
             )
-            OutlinedTextField(
+            RTextField(
                 value = password,
                 onValueChange = { password = it; error = null },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Password") },
+                label = "Password",
+                placeholder = "Enter your password",
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
                 visualTransformation = if (passwordVisible) VisualTransformation.None
                 else PasswordVisualTransformation(),
-                leadingIcon = null,
                 trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
+                    RIconButton(
+                        onClick = { passwordVisible = !passwordVisible },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        RIcon(
                             if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                            tint = RTheme.colors.inkMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 },
@@ -1048,26 +1061,23 @@ private fun LoginSheet(
             if (error != null) {
                 InlineMessage(error ?: "", error = true)
             }
-            Button(
+            RButton(
                 onClick = { submit() },
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                enabled = !busy && username.isNotBlank() && password.isNotBlank()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .padding(top = 2.dp),
+                shape = RoundedCornerShape(14.dp),
+                enabled = !busy && username.isNotBlank() && password.isNotBlank(),
+                loading = busy
             ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.padding(vertical = 2.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Sign in", modifier = Modifier.padding(vertical = 3.dp))
-                }
+                RText("Sign in")
             }
-            TextButton(
+            RGhostButton(
                 onClick = onOpenWebsite,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
-                Text("Create an account on ${ResonanceServer.hostLabel()}")
+                RText("Create an account on ${ResonanceServer.hostLabel()}")
             }
         }
     }

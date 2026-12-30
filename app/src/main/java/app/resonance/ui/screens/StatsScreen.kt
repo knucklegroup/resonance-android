@@ -2,6 +2,7 @@ package app.resonance.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,15 +26,15 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RLoadingDots
+import app.resonance.ui.kit.RProgressBar
+import app.resonance.ui.kit.RPullToRefresh
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,15 +60,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.resonance.data.ResonanceApi
 import app.resonance.data.SecureStore
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import app.resonance.ui.components.DestinationTitle
 import app.resonance.ui.components.EmptyState
 import app.resonance.ui.components.Eyebrow
 import app.resonance.ui.components.InlineMessage
-import app.resonance.ui.components.PageLoading
 import app.resonance.ui.components.PeriodSelector
 import app.resonance.ui.components.ResonanceCard
 import app.resonance.ui.components.SectionHeader
+import app.resonance.ui.components.ShimmerRefreshBar
 import app.resonance.ui.components.StatCell
+import app.resonance.ui.components.StatsPortraitSkeleton
 import app.resonance.ui.components.StatusPill
 import app.resonance.ui.components.formatCount
 import app.resonance.ui.components.formatMinutes
@@ -75,6 +79,7 @@ import app.resonance.ui.share.renderStatsCard
 import app.resonance.ui.share.shareStatsCard
 import app.resonance.ui.theme.Amber
 import app.resonance.ui.theme.LocalResonanceDarkTheme
+import app.resonance.ui.theme.dividerHairlineColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,7 +97,6 @@ private val PeriodOptions = listOf(
     "all" to "All"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     store: SecureStore,
@@ -111,7 +115,7 @@ fun StatsScreen(
     var shareError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val accentColor = MaterialTheme.colorScheme.primary
+    val accentColor = RTheme.colors.accent
     val darkTheme = LocalResonanceDarkTheme.current
 
     val retry: () -> Unit = {
@@ -177,7 +181,7 @@ fun StatsScreen(
         refreshing = false
     }
 
-    PullToRefreshBox(
+    RPullToRefresh(
         isRefreshing = refreshing,
         onRefresh = retry,
         modifier = Modifier.fillMaxSize()
@@ -198,26 +202,22 @@ fun StatsScreen(
                     subtitle = "A portrait of your listening",
                     trailing = {
                         if (recap != null) {
-                            TextButton(
+                            RGhostButton(
                                 onClick = shareStats,
                                 enabled = !sharing,
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
                                 if (sharing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    RLoadingDots(color = RTheme.colors.accent, dotSize = 4.dp)
                                 } else {
-                                    Icon(
+                                    RIcon(
                                         Icons.Rounded.Share,
                                         contentDescription = null,
                                         modifier = Modifier.size(17.dp)
                                     )
+                                    Spacer(Modifier.width(5.dp))
+                                    RText("Share", style = RTheme.type.labelLarge)
                                 }
-                                Spacer(Modifier.width(5.dp))
-                                Text("Share", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -234,13 +234,7 @@ fun StatsScreen(
                 item { InlineMessage(shareError ?: "", error = true) }
             }
             if (loading && recap != null) {
-                item {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                }
+                item { ShimmerRefreshBar() }
             }
 
             when {
@@ -253,7 +247,7 @@ fun StatsScreen(
                         onAction = onRequestLogin
                     )
                 }
-                recap == null && loading -> item { PageLoading("Building your listening portrait") }
+                recap == null && loading -> item { StatsPortraitSkeleton() }
                 recap == null -> item {
                     EmptyState(
                         icon = Icons.Rounded.CloudOff,
@@ -330,67 +324,88 @@ private fun OverviewCard(data: JSONObject, period: String) {
     val avg = data.optDouble("avg_daily_plays", 0.0)
     val newArtists = data.optInt("new_artists", 0)
 
+    val dark = LocalResonanceDarkTheme.current
+    val primary = RTheme.colors.accent
+    val base = RTheme.colors.surfaceRaised
+
     ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentPadding = PaddingValues(20.dp)
+        color = base,
+        contentPadding = PaddingValues(0.dp),
+        verticalArrangement = Arrangement.Top
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Eyebrow(periodLabel(period) + " · plays")
-                Text(
-                    text = formatCount(plays),
-                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onBackground
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = if (dark) 0.12f else 0.07f),
+                            base.copy(alpha = 0f)
+                        ),
+                        radius = 520f
+                    )
                 )
-                Text(
-                    text = "$daysActive active ${if (daysActive == 1L) "day" else "days"}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Eyebrow(periodLabel(period) + " · plays")
+                    RText(
+                        text = formatCount(plays),
+                        style = RTheme.type.displayLarge.copy(fontFeatureSettings = "tnum"),
+                        color = RTheme.colors.ink
+                    )
+                    RText(
+                        text = "$daysActive active ${if (daysActive == 1L) "day" else "days"}",
+                        style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = RTheme.colors.inkMuted
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Eyebrow("Listening")
+                    RText(
+                        text = formatMinutes(minutes),
+                        style = RTheme.type.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                        color = RTheme.colors.ink
+                    )
+                    RText(
+                        text = String.format(Locale.US, "%.1f plays/day", avg),
+                        style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = RTheme.colors.inkMuted
+                    )
+                }
+            }
+            RHairline(color = dividerHairlineColor())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatCell(formatCount(artists), "Artists", Modifier.weight(1f))
+                MiniDivider()
+                StatCell(formatCount(tracks), "Tracks", Modifier.weight(1f))
+                MiniDivider()
+                StatCell(formatCount(albums), "Albums", Modifier.weight(1f))
+            }
+            RHairline(color = dividerHairlineColor())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RIcon(
+                    Icons.Rounded.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = RTheme.colors.amber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                RText(
+                    text = "$streak-day streak",
+                    style = RTheme.type.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.ink
+                )
+                Spacer(Modifier.weight(1f))
+                RText(
+                    text = "Longest $longest · $newArtists new",
+                    style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.inkMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
                 )
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Eyebrow("Listening")
-                Text(
-                    text = formatMinutes(minutes),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = String.format(Locale.US, "%.1f plays/day", avg),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StatCell(formatCount(artists), "Artists", Modifier.weight(1f))
-            MiniDivider()
-            StatCell(formatCount(tracks), "Tracks", Modifier.weight(1f))
-            MiniDivider()
-            StatCell(formatCount(albums), "Albums", Modifier.weight(1f))
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.LocalFireDepartment,
-                contentDescription = null,
-                tint = Amber,
-                modifier = Modifier.size(19.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "$streak-day streak",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "Longest $longest days · $newArtists new artists",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.End
-            )
         }
     }
 }
@@ -403,27 +418,27 @@ private fun ActivityCard(activity: JSONObject?, streak: Long) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Eyebrow("Activity")
-                Text("Last 26 weeks", style = MaterialTheme.typography.titleMedium)
-                Text(
+                RText("Last 26 weeks", style = RTheme.type.titleMedium)
+                RText(
                     "Through today, $todayLabel",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
             if (streak > 0) {
                 StatusPill(
                     text = "$streak day streak",
                     icon = Icons.Rounded.LocalFireDepartment,
-                    tint = Amber,
-                    container = Amber.copy(alpha = 0.12f)
+                    tint = RTheme.colors.amber,
+                    container = RTheme.colors.amber.copy(alpha = if (RTheme.dark) 0.18f else 0.13f)
                 )
             }
         }
         if (weeks == null || weeks.length() == 0) {
-            Text(
+            RText(
                 "Activity data isn't available for this period.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
         } else {
             val recent = remember(weeks.toString()) { recentActivityWeeks(weeks) }
@@ -469,20 +484,20 @@ private fun ActivityHeatmap(weeks: List<List<Int?>>) {
                         contentAlignment = Alignment.CenterEnd
                     ) {
                         if (day in setOf(0, 2, 4)) {
-                            Text(
+                            RText(
                                 text = listOf("M", "W", "F")[day / 2],
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                style = RTheme.type.labelSmall.copy(
                                     fontSize = 7.sp,
                                     letterSpacing = 0.sp
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = RTheme.colors.inkMuted
                             )
                         }
                     }
                 }
             }
-            val primaryColor = MaterialTheme.colorScheme.primary
-            val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            val primaryColor = RTheme.colors.accent
+            val emptyColor = RTheme.colors.surfaceHigh
             val cellCorner = 2.5.dp
             Canvas(
                 modifier = Modifier
@@ -529,10 +544,10 @@ private fun ActivityLegend(weeks: List<List<Int?>>) {
         Modifier.fillMaxWidth().padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
+        RText(
             "Less",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = RTheme.type.labelSmall.copy(letterSpacing = 0.sp),
+            color = RTheme.colors.inkMuted
         )
         Spacer(Modifier.width(5.dp))
         listOf(0, 1, 4, 8).forEach { level ->
@@ -545,16 +560,16 @@ private fun ActivityLegend(weeks: List<List<Int?>>) {
             )
         }
         Spacer(Modifier.width(5.dp))
-        Text(
+        RText(
             "More",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = RTheme.type.labelSmall.copy(letterSpacing = 0.sp),
+            color = RTheme.colors.inkMuted
         )
         Spacer(Modifier.weight(1f))
-        Text(
+        RText(
             "${formatCount(total)} plays",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = RTheme.type.labelSmall.copy(letterSpacing = 0.sp),
+            color = RTheme.colors.inkMuted
         )
     }
 }
@@ -565,20 +580,20 @@ private fun ListeningClockCard(clock: JSONArray?) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Eyebrow("Listening clock")
-                Text("When you listen", style = MaterialTheme.typography.titleMedium)
+                RText("When you listen", style = RTheme.type.titleMedium)
             }
-            Icon(
+            RIcon(
                 Icons.Rounded.Schedule,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = RTheme.colors.inkMuted,
                 modifier = Modifier.size(20.dp)
             )
         }
         if (clock == null || clock.length() == 0) {
-            Text(
+            RText(
                 "Listening clock data isn't available for this period.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
         } else {
             val max = remember(clock.toString()) {
@@ -590,8 +605,8 @@ private fun ListeningClockCard(clock: JSONArray?) {
                 highest
             }
             val hours = minOf(24, clock.length())
-            val primaryColor = MaterialTheme.colorScheme.primary
-            val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            val primaryColor = RTheme.colors.accent
+            val emptyColor = RTheme.colors.surfaceHigh
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val gap = 2.dp
                 val cell = ((maxWidth - gap * 23) / 24).coerceAtLeast(2.dp)
@@ -621,17 +636,17 @@ private fun ListeningClockCard(clock: JSONArray?) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf("00", "06", "12", "18", "23").forEach { label ->
-                    Text(
+                    RText(
                         label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = RTheme.type.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.sp),
+                        color = RTheme.colors.inkMuted
                     )
                 }
             }
-            Text(
+            RText(
                 "Monday to Sunday · brighter cells are busier hours",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
         }
     }
@@ -673,46 +688,41 @@ private fun RankedCard(items: JSONArray, kind: String) {
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        RText(
                             text = title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = RTheme.type.titleSmall,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
+                        RText(
                             text = formatCount(plays),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = RTheme.type.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = RTheme.colors.inkMuted
                         )
                     }
                     if (subtitle.isNotBlank()) {
-                        Text(
+                        RText(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.bodySmall,
+                            color = RTheme.colors.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(fraction)
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.82f))
-                        )
-                    }
+                    RProgressBar(
+                        progress = fraction,
+                        height = 4.dp,
+                        trackColor = RTheme.colors.surfaceHigh,
+                        fillColor = if (index == 0) RTheme.colors.accent else RTheme.colors.ink.copy(alpha = 0.75f)
+                    )
                 }
             }
             if (index < count - 1) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                RHairline(
+                    modifier = Modifier.padding(start = 45.dp),
+                    color = dividerHairlineColor()
+                )
             }
         }
     }
@@ -720,25 +730,30 @@ private fun RankedCard(items: JSONArray, kind: String) {
 
 @Composable
 private fun RankBadge(rank: Int) {
-    val highlighted = rank <= 3
+    val bg = when (rank) {
+        1 -> RTheme.colors.amber.copy(alpha = 0.14f)
+        2, 3 -> RTheme.colors.accent.copy(alpha = 0.12f)
+        else -> RTheme.colors.surfaceHigh
+    }
+    val fg = when (rank) {
+        1 -> RTheme.colors.amber
+        2, 3 -> RTheme.colors.accent
+        else -> RTheme.colors.inkMuted
+    }
     Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(
-                if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        RText(
             text = rank.toString().padStart(2, '0'),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Medium,
+            style = RTheme.type.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"
             ),
-            color = if (highlighted) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            color = fg
         )
     }
 }
@@ -748,9 +763,9 @@ private fun MiniDivider() {
     Box(
         Modifier
             .padding(horizontal = 12.dp)
-            .width(1.dp)
-            .height(30.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
+            .width(0.75.dp)
+            .height(28.dp)
+            .background(dividerHairlineColor())
     )
 }
 
@@ -759,8 +774,8 @@ private fun heatColor(count: Int, max: Int): Color =
     heatColorValue(
         count = count,
         max = max,
-        primary = MaterialTheme.colorScheme.primary,
-        empty = MaterialTheme.colorScheme.surfaceContainerHigh
+        primary = RTheme.colors.accent,
+        empty = RTheme.colors.surfaceHigh
     )
 
 private fun heatColorValue(count: Int, max: Int, primary: Color, empty: Color): Color {

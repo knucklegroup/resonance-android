@@ -4,15 +4,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.sin
 
 /**
- * A print-style halftone veil. Dots grow from a sparse top into a dense,
- * page-coloured base at the bottom, so sharp artwork settles into the
- * interface without a blur.
+ * A sleek architectural banner veil combining a smooth multi-stop fade, soft
+ * corner vignette, and subtle vertical fluted-glass ribs across the lower edge
+ * so sharp cover artwork dissolves cleanly into the page canvas without dots.
  */
 @Composable
 fun HalftoneVeil(
@@ -20,36 +21,79 @@ fun HalftoneVeil(
     modifier: Modifier = Modifier,
     cell: Dp = 5.dp,
     maxRadius: Dp = 2.dp,
-    startFraction: Float = 0.28f,
-    maxAlpha: Float = 0.9f
+    startFraction: Float = 0.44f,
+    maxAlpha: Float = 1f
 ) {
     Canvas(modifier = modifier) {
-        val spacing = cell.toPx()
-        if (spacing <= 0f || size.width <= 0f || size.height <= 0f) return@Canvas
-        val radius = maxRadius.toPx()
-        val span = (1f - startFraction).coerceAtLeast(0.01f)
-        var row = 0
-        var y = 0f
-        while (y <= size.height + spacing) {
-            val progress = ((y / size.height - startFraction) / span).coerceIn(0f, 1f)
-            if (progress > 0f) {
-                val stagger = if (row % 2 == 0) 0f else spacing / 2f
-                var x = -spacing + stagger
-                while (x <= size.width + spacing) {
-                    val wave = (sin(x * 0.07f + y * 0.11f) + 1f) * 0.5f
-                    val dot = radius * progress * (0.35f + 0.65f * wave)
-                    if (dot > 0.1f) {
-                        drawCircle(
-                            color = color.copy(alpha = maxAlpha * progress * (0.35f + 0.65f * wave)),
-                            radius = dot,
-                            center = Offset(x, y)
-                        )
-                    }
-                    x += spacing
-                }
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        // Soft ambient edge vignette for photographic depth on the square cover.
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Black.copy(alpha = 0.16f),
+                    0.18f to Color.Transparent,
+                    0.82f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.16f)
+                )
+            )
+        )
+
+        // Subtle vertical fluted-glass refraction bands fading smoothly downward.
+        val ribWidth = (cell * 2.2f).toPx().coerceAtLeast(8f)
+        val bandStartY = h * startFraction.coerceIn(0f, 0.85f)
+        val bandHeight = h - bandStartY
+        if (bandHeight > 1f) {
+            var x = 0f
+            while (x < w) {
+                val sliceW = ribWidth.coerceAtMost(w - x)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.55f to Color.White.copy(alpha = 0.045f),
+                            1.0f to Color.Transparent
+                        ),
+                        startY = bandStartY,
+                        endY = h
+                    ),
+                    topLeft = Offset(x, bandStartY),
+                    size = Size(sliceW * 0.48f, bandHeight)
+                )
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.055f),
+                            1.0f to Color.Transparent
+                        ),
+                        startY = bandStartY,
+                        endY = h
+                    ),
+                    topLeft = Offset(x + sliceW * 0.48f, bandStartY),
+                    size = Size(sliceW * 0.52f, bandHeight)
+                )
+                x += ribWidth
             }
-            row++
-            y += spacing
         }
+
+        // Eased 5-stop bottom dissolve into the page canvas — zero banding or dots.
+        val s = startFraction.coerceIn(0.1f, 0.85f)
+        val span = 1f - s
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    s to Color.Transparent,
+                    (s + span * 0.30f) to color.copy(alpha = maxAlpha * 0.14f),
+                    (s + span * 0.58f) to color.copy(alpha = maxAlpha * 0.46f),
+                    (s + span * 0.82f) to color.copy(alpha = maxAlpha * 0.82f),
+                    1.0f to color.copy(alpha = maxAlpha)
+                )
+            )
+        )
     }
 }
+

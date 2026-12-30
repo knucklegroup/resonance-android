@@ -40,18 +40,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PeopleAlt
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,11 +82,22 @@ import app.resonance.ui.components.DestinationTitle
 import app.resonance.ui.components.EmptyState
 import app.resonance.ui.components.InlineMessage
 import app.resonance.ui.components.SectionHeader
+import app.resonance.ui.components.ShimmerRefreshBar
 import app.resonance.ui.components.SongDetailsSheet
 import app.resonance.ui.components.TrackRow
 import app.resonance.ui.components.formatCount
 import app.resonance.ui.components.formatListenTime
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RIconButton
+import app.resonance.ui.kit.ROutlineButton
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.RTextField
+import app.resonance.ui.kit.rPressable
 import app.resonance.ui.resolveArtwork
+import app.resonance.ui.theme.RTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -892,18 +892,18 @@ fun CommunityScreen(
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (page != CommunityPage.FEED) {
-                            IconButton(onClick = { page = CommunityPage.FEED }) {
-                                Icon(
+                            RIconButton(onClick = { page = CommunityPage.FEED }) {
+                                RIcon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Back to Friends"
                                 )
                             }
                         }
-                        IconButton(
+                        RIconButton(
                             onClick = { refreshKey++ },
                             enabled = !loading
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
+                            RIcon(Icons.Rounded.Refresh, contentDescription = "Refresh")
                         }
                     }
                 }
@@ -912,11 +912,7 @@ fun CommunityScreen(
 
         if (loading) {
             item {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                ShimmerRefreshBar()
             }
         }
         if (error != null) {
@@ -928,7 +924,7 @@ fun CommunityScreen(
         when (page) {
             CommunityPage.FEED -> {
                 item {
-                    OutlinedTextField(
+                    RTextField(
                         value = searchUsername,
                         onValueChange = {
                             searchUsername = it
@@ -940,21 +936,34 @@ fun CommunityScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(22.dp),
-                        placeholder = { Text("Search listeners") },
+                        placeholder = "Search listeners",
                         leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null)
+                            RIcon(
+                                Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = RTheme.colors.inkMuted
+                            )
                         },
                         trailingIcon = {
-                            FilledIconButton(
-                                onClick = submitSearch,
-                                enabled = searchUsername.isNotBlank(),
-                                modifier = Modifier.padding(end = 4.dp).size(48.dp),
-                                shape = RoundedCornerShape(14.dp)
+                            val searchEnabled = searchUsername.isNotBlank()
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .graphicsLayer { alpha = if (searchEnabled) 1f else 0.42f }
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(RTheme.colors.accent)
+                                    .clickable(
+                                        enabled = searchEnabled,
+                                        role = Role.Button,
+                                        onClick = submitSearch
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
+                                RIcon(
                                     Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = "Search listeners"
+                                    contentDescription = "Search listeners",
+                                    tint = RTheme.colors.onAccent,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         },
@@ -971,10 +980,10 @@ fun CommunityScreen(
                     }
                     if (searchLoading) {
                         item {
-                            Text(
+                            RText(
                                 "Searching listeners…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = RTheme.type.bodySmall,
+                                color = RTheme.colors.inkMuted
                             )
                         }
                     } else if (searchError != null) {
@@ -1001,13 +1010,13 @@ fun CommunityScreen(
                             title = "Your circle",
                             supporting = "People you follow who follow you back",
                             action = {
-                                TextButton(
+                                RGhostButton(
                                     onClick = {
                                         people = friends
                                         page = CommunityPage.FRIENDS
                                     }
                                 ) {
-                                    Text("See all")
+                                    RText("See all")
                                 }
                             }
                         )
@@ -1033,27 +1042,35 @@ fun CommunityScreen(
                     }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
+                            ROutlineButton(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     people = emptyList()
                                     page = CommunityPage.FOLLOWERS
                                 }
                             ) {
-                                Icon(Icons.Rounded.PeopleAlt, contentDescription = null)
+                                RIcon(
+                                    Icons.Rounded.PeopleAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Followers")
+                                RText("Followers")
                             }
-                            OutlinedButton(
+                            ROutlineButton(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     people = friends
                                     page = CommunityPage.FRIENDS
                                 }
                             ) {
-                                Icon(Icons.Rounded.Group, contentDescription = null)
+                                RIcon(
+                                    Icons.Rounded.Group,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Friends")
+                                RText("Friends")
                             }
                         }
                     }
@@ -1164,40 +1181,40 @@ private fun ListenerSearchRow(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
+                RText(
                     hit.displayName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = RTheme.type.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     hit.username,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             if (hit.following) {
-                Text(
+                RText(
                     "Following",
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(RTheme.colors.surfaceHigh)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    style = RTheme.type.labelSmall,
+                    color = RTheme.colors.ink
                 )
             } else {
-                Icon(
+                RIcon(
                     Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = RTheme.colors.inkMuted
                 )
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }
@@ -1216,21 +1233,21 @@ private fun PersonRow(
         ) {
             Avatar(image = image, name = username, size = 44.dp)
             Spacer(Modifier.width(12.dp))
-            Text(
+            RText(
                 text = username,
-                style = MaterialTheme.typography.titleSmall,
+                style = RTheme.type.titleSmall,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Icon(
+            RIcon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = "View profile",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = RTheme.colors.inkMuted
             )
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }
@@ -1359,10 +1376,10 @@ private fun FriendChip(username: String, image: String?, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Avatar(image = image, name = username, size = 52.dp)
-        Text(
+        RText(
             text = username,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = RTheme.type.labelSmall,
+            color = RTheme.colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1411,19 +1428,19 @@ private fun FeedCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
+                RText(
                     text = track.ifBlank { "Shared a track" },
-                    style = MaterialTheme.typography.titleSmall,
+                    style = RTheme.type.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = listOfNotNull(
                         artist.takeIf(String::isNotBlank),
                         album
                     ).joinToString(" · ").ifBlank { "Unknown artist" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1436,28 +1453,28 @@ private fun FeedCard(
                             bordered = false
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        RText(
                             text = if (isLove) "$actorLabel loved this" else "$actorLabel played this",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.labelSmall,
+                            color = RTheme.colors.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     } else {
-                        Text(
+                        RText(
                             text = if (isLove) "Loved" else "Played",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.labelSmall,
+                            color = RTheme.colors.inkMuted,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     timestamp.takeIf(String::isNotBlank)?.let {
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        RText(
                             text = formatListenTime(it),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.labelSmall,
+                            color = RTheme.colors.inkMuted,
                             maxLines = 1
                         )
                     }
@@ -1465,7 +1482,7 @@ private fun FeedCard(
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }
@@ -1535,92 +1552,65 @@ private fun communityAvatarKey(username: String): String =
 
 @Composable
 internal fun FriendProfileSkeleton(showTaste: Boolean) {
-    val pulse = rememberProfileSkeletonPulse()
+    val brush = app.resonance.ui.components.rememberSkeletonBrush()
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            ProfileSkeletonShape(Modifier.size(76.dp), pulse, CircleShape)
-            ProfileSkeletonShape(Modifier.width(108.dp).height(44.dp), pulse, RoundedCornerShape(22.dp))
+            app.resonance.ui.components.SkeletonBox(Modifier.size(76.dp), CircleShape, brush)
+            app.resonance.ui.components.SkeletonBox(
+                Modifier.width(112.dp).height(44.dp),
+                CircleShape,
+                brush
+            )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ProfileSkeletonShape(Modifier.fillMaxWidth(0.5f).height(26.dp), pulse)
-            ProfileSkeletonShape(Modifier.fillMaxWidth(0.62f).height(14.dp), pulse)
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            app.resonance.ui.components.SkeletonBox(Modifier.fillMaxWidth(0.5f).height(26.dp), RoundedCornerShape(8.dp), brush)
+            app.resonance.ui.components.SkeletonBox(Modifier.fillMaxWidth(0.62f).height(14.dp), RoundedCornerShape(6.dp), brush)
         }
 
         if (showTaste) {
-            Surface(
+            RSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer
+                shape = RoundedCornerShape(20.dp),
+                color = RTheme.colors.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, app.resonance.ui.theme.cardRimColor())
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ProfileSkeletonShape(Modifier.width(62.dp).height(36.dp), pulse, RoundedCornerShape(18.dp))
+                    app.resonance.ui.components.SkeletonBox(Modifier.width(62.dp).height(36.dp), CircleShape, brush)
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.55f).height(16.dp), pulse)
-                        ProfileSkeletonShape(Modifier.fillMaxWidth(0.75f).height(12.dp), pulse)
+                        app.resonance.ui.components.SkeletonBox(Modifier.fillMaxWidth(0.55f).height(15.dp), RoundedCornerShape(6.dp), brush)
+                        app.resonance.ui.components.SkeletonBox(Modifier.fillMaxWidth(0.75f).height(11.dp), RoundedCornerShape(5.dp), brush)
                     }
-                    ProfileSkeletonShape(Modifier.width(38.dp).height(34.dp), pulse)
+                    app.resonance.ui.components.SkeletonBox(Modifier.width(38.dp).height(34.dp), RoundedCornerShape(8.dp), brush)
                 }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(3) {
-                ProfileSkeletonShape(Modifier.weight(1f).height(38.dp), pulse, RoundedCornerShape(10.dp))
+                app.resonance.ui.components.SkeletonBox(Modifier.weight(1f).height(40.dp), RoundedCornerShape(12.dp), brush)
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(4) {
-                ProfileSkeletonShape(Modifier.weight(1f).height(34.dp), pulse, RoundedCornerShape(17.dp))
+                app.resonance.ui.components.SkeletonBox(Modifier.weight(1f).height(34.dp), CircleShape, brush)
             }
         }
 
-        ProfileSkeletonShape(Modifier.fillMaxWidth().height(212.dp), pulse, RoundedCornerShape(16.dp))
+        app.resonance.ui.components.SkeletonBox(Modifier.fillMaxWidth().height(220.dp), RoundedCornerShape(20.dp), brush)
     }
-}
-
-@Composable
-private fun rememberProfileSkeletonPulse(): Float {
-    val transition = rememberInfiniteTransition(label = "friend-profile-skeleton")
-    val pulse by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(950),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "friend-profile-skeleton-pulse"
-    )
-    return pulse
-}
-
-@Composable
-private fun ProfileSkeletonShape(
-    modifier: Modifier,
-    pulse: Float,
-    shape: Shape = RoundedCornerShape(7.dp)
-) {
-    Box(
-        modifier
-            .clip(shape)
-            .background(
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = 0.07f + pulse * 0.08f
-                )
-            )
-    )
 }
 
 internal fun publicArtworkTargets(

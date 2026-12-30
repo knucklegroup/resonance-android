@@ -22,6 +22,12 @@ android {
     // (CI decodes ANDROID_KEYSTORE_BASE64 to that path). Local builds
     // without it stay unsigned, exactly as before.
     signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val keystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")
             if (!keystoreFile.isNullOrBlank()) {
@@ -34,6 +40,7 @@ android {
     }
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
         }

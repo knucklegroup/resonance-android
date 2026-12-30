@@ -20,9 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,14 +76,14 @@ fun FriendRadarChart(
     showComparison: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
-    val friendColor = MaterialTheme.colorScheme.primary
-    val selfColor = MaterialTheme.colorScheme.tertiary
-    val gridOuterColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-    val gridInnerColor = MaterialTheme.colorScheme.outlineVariant
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val labelStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
-    val valueStyle = MaterialTheme.typography.labelMedium.copy(
+    val bgColor = RTheme.colors.canvas
+    val friendColor = RTheme.colors.accent
+    val selfColor = RTheme.colors.amber
+    val gridOuterColor = RTheme.colors.hairlineStrong
+    val gridInnerColor = RTheme.colors.hairline
+    val labelColor = RTheme.colors.inkMuted
+    val labelStyle = RTheme.type.bodySmall.copy(fontWeight = FontWeight.Medium)
+    val valueStyle = RTheme.type.labelMedium.copy(
         fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum"
     )
@@ -104,13 +104,13 @@ fun FriendRadarChart(
         }
     }
 
-    Surface(
+    RSurface(
         modifier = modifier
             .fillMaxWidth()
             .semantics { contentDescription = a11yDescription },
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = RTheme.colors.surfaceRaised,
+        border = BorderStroke(1.dp, RTheme.colors.hairline)
     ) {
         Column(
             modifier = Modifier
@@ -123,14 +123,14 @@ fun FriendRadarChart(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
+                RText(
                     text = "Taste Dimensions",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = RTheme.type.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = RTheme.colors.ink
                 )
-                Text(
+                RText(
                     text = "Tap any axis to inspect",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = RTheme.type.labelSmall,
                     color = labelColor
                 )
             }
@@ -357,7 +357,7 @@ fun FriendRadarChart(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(RTheme.colors.surfaceHigh)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -368,9 +368,9 @@ fun FriendRadarChart(
                         .clip(CircleShape)
                         .background(friendColor)
                 )
-                Text(
+                RText(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) {
+                        withStyle(SpanStyle(color = RTheme.colors.ink, fontWeight = FontWeight.SemiBold)) {
                             append(selectedName)
                         }
                         if (selectedDescription.isNotEmpty()) {
@@ -379,12 +379,12 @@ fun FriendRadarChart(
                             }
                         }
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = RTheme.type.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                RText(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = friendColor)) {
                             append(selectedScore.toString())
@@ -398,7 +398,7 @@ fun FriendRadarChart(
                             }
                         }
                     },
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    style = RTheme.type.labelLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
                     )
@@ -415,16 +415,16 @@ fun FriendCategoryBarChart(
     showComparison: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val friendColor = MaterialTheme.colorScheme.primary
-    val selfColor = MaterialTheme.colorScheme.tertiary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val friendColor = RTheme.colors.accent
+    val selfColor = RTheme.colors.amber
+    val trackColor = RTheme.colors.surfaceHigh
     val comparing = showComparison && rows.any { it.selfPercent != null }
 
-    Surface(
+    RSurface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = RTheme.colors.surfaceRaised,
+        border = BorderStroke(1.dp, RTheme.colors.hairline)
     ) {
         Column(
             modifier = Modifier
@@ -440,22 +440,22 @@ fun FriendCategoryBarChart(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        RText(
                             text = row.name,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = RTheme.type.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = RTheme.colors.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
+                        RText(
                             text = buildAnnotatedString {
                                 withStyle(SpanStyle(color = friendColor)) {
                                     append("$friendPct%")
                                 }
                                 if (comparing && selfPct != null) {
-                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                                    withStyle(SpanStyle(color = RTheme.colors.inkMuted)) {
                                         append(" / ")
                                     }
                                     withStyle(SpanStyle(color = selfColor)) {
@@ -463,7 +463,7 @@ fun FriendCategoryBarChart(
                                     }
                                 }
                             },
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = RTheme.type.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
                             )
@@ -552,10 +552,10 @@ private fun ChartLegendRow(
                     .clip(RoundedCornerShape(2.dp))
                     .background(friendColor)
             )
-            Text(
+            RText(
                 text = if (friendScore != null) "$friendLabel · $friendScore" else friendLabel,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = RTheme.colors.inkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -578,10 +578,10 @@ private fun ChartLegendRow(
                         )
                     )
                 }
-                Text(
+                RText(
                     text = if (selfScore != null) "You · $selfScore" else "You",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
@@ -620,13 +620,13 @@ fun FriendFactChips(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(RTheme.colors.surfaceRaised)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(
+                RText(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.inkMuted
                 )
             }
         }

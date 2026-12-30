@@ -24,20 +24,16 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import app.resonance.ui.kit.RChip
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RIconButton
+import app.resonance.ui.kit.ROutlineButton
+import app.resonance.ui.kit.RPullToRefresh
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.RTextField
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,16 +55,22 @@ import app.resonance.data.SecureStore
 import app.resonance.data.songdetails.toSongSeed
 import app.resonance.ui.ArtworkTarget
 import app.resonance.ui.artworkUrlFor
+import androidx.compose.foundation.shape.CircleShape
 import app.resonance.ui.components.DestinationTitle
 import app.resonance.ui.components.EmptyState
+import app.resonance.ui.components.HistoryListSkeleton
 import app.resonance.ui.components.InlineMessage
-import app.resonance.ui.components.PageLoading
+import app.resonance.ui.components.ShimmerRefreshBar
 import app.resonance.ui.components.SongDetailsSheet
 import app.resonance.ui.components.SwipeToDeleteScrobbleRow
 import app.resonance.ui.components.TrackRow
+import app.resonance.ui.components.TrackRowSkeleton
 import app.resonance.ui.components.dayHeader
 import app.resonance.ui.components.formatListenTime
+import app.resonance.ui.components.rememberSkeletonBrush
 import app.resonance.ui.resolveArtwork
+import app.resonance.ui.theme.cardRimColor
+import app.resonance.ui.theme.dividerHairlineColor
 import app.resonance.ui.toArtworkTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,7 +78,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     store: SecureStore,
@@ -218,7 +219,7 @@ fun HistoryScreen(
         }
     }
 
-    PullToRefreshBox(
+    RPullToRefresh(
         isRefreshing = refreshing,
         onRefresh = retry,
         modifier = Modifier.fillMaxSize()
@@ -241,11 +242,7 @@ fun HistoryScreen(
             }
             if (loading && items.isNotEmpty()) {
                 item {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outlineVariant
-                    )
+                    ShimmerRefreshBar(Modifier.padding(vertical = 4.dp))
                 }
             }
             if (error != null && items.isNotEmpty()) {
@@ -265,7 +262,9 @@ fun HistoryScreen(
                         onAction = onRequestLogin
                     )
                 }
-                items.isEmpty() && loading -> item { PageLoading("Loading your listening history") }
+                items.isEmpty() && loading -> item {
+                    HistoryListSkeleton(Modifier.padding(top = 8.dp))
+                }
                 items.isEmpty() -> item {
                     EmptyState(
                         icon = Icons.Rounded.CloudOff,
@@ -400,22 +399,27 @@ private fun HistoryFilterBar(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedTextField(
+        RTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            placeholder = { Text("Search tracks, artists, albums") },
+            placeholder = "Search tracks, artists, albums",
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+                RIcon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = RTheme.colors.inkMuted,
+                    modifier = Modifier.size(18.dp)
+                )
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
+                    RIconButton(onClick = { onQueryChange("") }) {
+                        RIcon(
                             Icons.Rounded.Close,
                             contentDescription = "Clear search",
+                            tint = RTheme.colors.inkMuted,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -430,15 +434,10 @@ private fun HistoryFilterBar(
         ) {
             items(HistoryDateFilter.entries, key = { it.key }) { option ->
                 val selected = option == dateFilter
-                FilterChip(
+                RChip(
+                    label = option.label,
                     selected = selected,
-                    onClick = { onDateFilterChange(option) },
-                    label = { Text(option.label, style = MaterialTheme.typography.labelMedium) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        selectedLabelColor = MaterialTheme.colorScheme.primary
-                    )
+                    onClick = { onDateFilterChange(option) }
                 )
             }
         }
@@ -447,17 +446,17 @@ private fun HistoryFilterBar(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                RText(
                     text = "Showing $shownCount of $totalCount loaded",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.inkMuted,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
+                RGhostButton(
                     onClick = onClear,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text("Clear")
+                    RText("Clear")
                 }
             }
         }
@@ -467,20 +466,23 @@ private fun HistoryFilterBar(
 @Composable
 private fun DateHeader(label: String) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 1.dp),
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        RText(
+            text = label.uppercase(),
+            style = RTheme.type.labelSmall.copy(
+                letterSpacing = androidx.compose.ui.unit.TextUnit(0.9f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+            ),
+            color = RTheme.colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.width(10.dp))
-        HorizontalDivider(
+        RHairline(
             modifier = Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            color = dividerHairlineColor()
         )
     }
 }
@@ -493,32 +495,39 @@ private fun LoadMoreFooter(hasMore: Boolean, loading: Boolean, onLoadMore: () ->
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (hasMore) {
-            OutlinedButton(onClick = onLoadMore, enabled = !loading) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Loading")
-                } else {
-                    Text("Load older listens")
+            if (loading) {
+                val brush = rememberSkeletonBrush()
+                Column(Modifier.fillMaxWidth()) {
+                    repeat(3) { index ->
+                        TrackRowSkeleton(
+                            showDivider = index < 2,
+                            titleWidth = if (index % 2 == 0) 0.56f else 0.44f,
+                            subtitleWidth = 0.36f,
+                            brush = brush
+                        )
+                    }
+                }
+            } else {
+                ROutlineButton(
+                    onClick = onLoadMore,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    RText("Load older listens")
                 }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
+                RIcon(
                     Icons.Rounded.CheckCircle,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    tint = RTheme.colors.accent.copy(alpha = 0.7f),
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
+                RText(
                     "You're all caught up",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }

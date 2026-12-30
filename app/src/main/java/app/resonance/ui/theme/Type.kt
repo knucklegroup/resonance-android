@@ -1,115 +1,139 @@
 package app.resonance.ui.theme
 
-import androidx.compose.material3.Typography
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.resonance.R
 
-/** Maven Pro is the Resonance wordmark face on the web; it carries the app's display type. */
-val MavenPro = FontFamily(
-    Font(R.font.maven_pro_regular, FontWeight.Normal),
-    Font(R.font.maven_pro_medium, FontWeight.Medium),
-    Font(R.font.maven_pro_semibold, FontWeight.SemiBold),
-    Font(R.font.maven_pro_bold, FontWeight.Bold)
+/** Real static Geist Sans weight files driving every glyph across the custom Resonance UI. */
+val GeistSans = FontFamily(
+    Font(R.font.geist_regular, weight = FontWeight.Light),
+    Font(R.font.geist_regular, weight = FontWeight.Normal),
+    Font(R.font.geist_medium, weight = FontWeight.Medium),
+    Font(R.font.geist_semibold, weight = FontWeight.SemiBold),
+    Font(R.font.geist_bold, weight = FontWeight.Bold),
+    Font(R.font.geist_extrabold, weight = FontWeight.ExtraBold),
+    Font(R.font.geist_black, weight = FontWeight.Black)
 )
 
-private val Default = Typography()
+/** Kept as aliases so any legacy reference resolves directly to Geist Sans. */
+val Lexend: FontFamily = GeistSans
+val MavenPro: FontFamily = GeistSans
 
-val ResonanceTypography = Default.copy(
-    displayLarge = Default.displayLarge.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
+@Immutable
+data class RTypeScale(
+    val displayLarge: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 42.sp,
+        lineHeight = 45.sp,
+        letterSpacing = (-1.6).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    val displayMedium: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-1.1).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    val displaySmall: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 27.sp,
+        lineHeight = 32.sp,
         letterSpacing = (-0.8).sp
     ),
-    displayMedium = Default.displayMedium.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.5).sp
+    val headlineLarge: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-0.85).sp
     ),
-    displaySmall = Default.displaySmall.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+    val headlineMedium: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.45).sp
+    ),
+    val headlineSmall: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 23.sp,
         letterSpacing = (-0.3).sp
     ),
-    headlineLarge = Default.headlineLarge.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+    val titleLarge: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = (-0.2).sp
     ),
-    headlineMedium = Default.headlineMedium.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = 0.sp
+    val titleMedium: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.15).sp
     ),
-    headlineSmall = Default.headlineSmall.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.sp
+    val titleSmall: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.5.sp,
+        lineHeight = 19.sp,
+        letterSpacing = (-0.1).sp
     ),
-    titleLarge = Default.titleLarge.copy(
-        fontFamily = MavenPro,
+    val bodyLarge: TextStyle = TextStyle(
+        fontFamily = GeistSans,
         fontWeight = FontWeight.Medium,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp
-    ),
-    titleMedium = Default.titleMedium.copy(
-        fontFamily = MavenPro,
-        fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
+        fontSize = 15.sp,
         lineHeight = 22.sp,
-        letterSpacing = 0.sp
+        letterSpacing = (-0.05).sp
     ),
-    titleSmall = Default.titleSmall.copy(
-        fontFamily = MavenPro,
+    val bodyMedium: TextStyle = TextStyle(
+        fontFamily = GeistSans,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp
     ),
-    bodyLarge = Default.bodyLarge.copy(
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+    val bodySmall: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
         letterSpacing = 0.sp
     ),
-    bodyMedium = Default.bodyMedium.copy(
+    val labelLarge: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp
-    ),
-    bodySmall = Default.bodySmall.copy(
-        fontSize = 12.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.sp
+        letterSpacing = (-0.1).sp
     ),
-    labelLarge = Default.labelLarge.copy(
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        letterSpacing = 0.sp
-    ),
-    labelMedium = Default.labelMedium.copy(
-        fontWeight = FontWeight.Medium,
+    val labelMedium: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
-        letterSpacing = 0.sp
+        lineHeight = 15.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum"
     ),
-    labelSmall = Default.labelSmall.copy(
-        fontWeight = FontWeight.Medium,
+    val labelSmall: TextStyle = TextStyle(
+        fontFamily = GeistSans,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp
+        lineHeight = 14.sp,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
     )
 )
+
+val ResonanceTypeScale = RTypeScale()

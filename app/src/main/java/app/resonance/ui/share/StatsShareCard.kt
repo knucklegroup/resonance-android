@@ -6,11 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
@@ -27,13 +24,14 @@ import kotlin.math.roundToInt
 
 private const val CARD_WIDTH = 1080
 private const val CARD_HEIGHT = 1350
-private const val PAD = 72f
+private const val PAD = 76f
 private const val RIGHT = CARD_WIDTH - PAD
+private const val CONTENT_WIDTH = RIGHT - PAD
 
 /**
- * Renders a shareable listening recap as a 4:5 poster. The composition is
- * deliberately editorial: one oversized number, a featured artist, and the
- * activity field carry the card instead of a stack of dashboard panels.
+ * Renders a focused, editorial 4:5 listening poster using real static Geist Sans
+ * weights, a flat fluted three-stat strip, proportional top-artist bars, and a
+ * full-width 28-day listening pulse — no borders, blooms, or duplicated stats.
  */
 fun renderStatsCard(
     context: Context,
@@ -49,320 +47,338 @@ fun renderStatsCard(
     val canvas = Canvas(bitmap)
     val accentInt = accent.toArgb()
 
-    val background = if (darkTheme) Color.rgb(7, 11, 8) else Color.rgb(246, 243, 236)
-    val ink = if (darkTheme) Color.rgb(242, 247, 242) else Color.rgb(16, 21, 18)
-    val muted = if (darkTheme) Color.rgb(140, 160, 150) else Color.rgb(90, 101, 93)
-    val hairline = withAlpha(ink, if (darkTheme) 0.10f else 0.12f)
-    val accentInk = if (darkTheme) Color.rgb(5, 14, 9) else Color.WHITE
+    // Crisp monochrome palette with one accent color.
+    val background = if (darkTheme) Color.rgb(10, 10, 12) else Color.rgb(245, 245, 242)
+    val tileSurface = if (darkTheme) Color.rgb(20, 20, 23) else Color.rgb(235, 235, 230)
+    val ink = if (darkTheme) Color.rgb(246, 246, 244) else Color.rgb(16, 16, 18)
+    val muted = if (darkTheme) Color.rgb(142, 142, 150) else Color.rgb(102, 102, 108)
+    val subtleTrack = withAlpha(ink, if (darkTheme) 0.09f else 0.08f)
+    val hairline = withAlpha(ink, if (darkTheme) 0.11f else 0.10f)
+    val accentInk = if (darkTheme) Color.rgb(8, 12, 10) else Color.WHITE
+
     val w = CARD_WIDTH.toFloat()
     val h = CARD_HEIGHT.toFloat()
 
+    // Flat matte canvas — zero outer border, zero muddy radial blobs.
     canvas.drawRect(0f, 0f, w, h, Paint().apply { color = background })
 
-    // A soft accent bloom and vinyl-groove rings give the poster its identity
-    // without adding another panel.
-    canvas.drawRect(
-        0f, 0f, w, h,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                w * 0.94f, -h * 0.04f, w * 0.92f,
-                intArrayOf(withAlpha(accentInt, if (darkTheme) 0.17f else 0.11f), Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-    )
-    canvas.drawRect(
-        0f, 0f, w, h,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                -w * 0.05f, h * 1.02f, w * 0.72f,
-                intArrayOf(withAlpha(accentInt, if (darkTheme) 0.07f else 0.05f), Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-    )
-    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.4f
-        color = withAlpha(accentInt, if (darkTheme) 0.10f else 0.08f)
-    }
-    for (radius in listOf(150f, 210f, 270f, 330f, 390f)) {
-        canvas.drawCircle(w + 46f, 4f, radius, ringPaint)
-    }
-
-    canvas.drawRoundRect(
-        RectF(22f, 22f, w - 22f, h - 22f),
-        44f, 44f,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.4f
-            color = withAlpha(ink, if (darkTheme) 0.12f else 0.14f)
-        }
+    // Quiet architectural vertical flutes along the bottom third for subtle craft.
+    drawFlutes(
+        canvas = canvas,
+        bounds = RectF(0f, 0f, w, h),
+        pitch = 28f,
+        lightColor = if (darkTheme) Color.argb(5, 255, 255, 255) else Color.argb(6, 0, 0, 0),
+        shadowColor = Color.TRANSPARENT,
+        clipRadius = 0f
     )
 
-    val semibold = context.resources.getFont(R.font.maven_pro_semibold)
-    val medium = context.resources.getFont(R.font.maven_pro_medium)
-    val regular = context.resources.getFont(R.font.maven_pro_regular)
+    val black = context.resources.getFont(R.font.geist_black)
+    val extraBold = context.resources.getFont(R.font.geist_extrabold)
+    val bold = context.resources.getFont(R.font.geist_bold)
+    val semibold = context.resources.getFont(R.font.geist_semibold)
+    val medium = context.resources.getFont(R.font.geist_medium)
 
-    // Header
-    drawLogo(canvas, context, accentInt, PAD, 70f, 44)
+    // 1. Minimal header: brand left, period badge right.
+    drawLogo(canvas, context, accentInt, PAD, 76f, 38)
     canvas.drawText(
-        "resonance", PAD + 58f, 108f,
-        paint(38f, ink, semibold, spacing = -0.025f)
+        "resonance",
+        PAD + 50f,
+        107f,
+        paint(34f, ink, extraBold, spacing = -0.035f)
     )
-    canvas.drawText(
-        "LISTENING RECAP", RIGHT, 84f,
-        paint(15f, accentInt, medium, spacing = 0.18f).apply {
-            textAlign = Paint.Align.RIGHT
-        }
-    )
-    canvas.drawText(
-        LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
-            .uppercase(Locale.getDefault()),
-        RIGHT, 112f,
-        paint(17f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
-    )
-
-    // Identity
-    val handle = "@$username"
-    val shownName = displayName?.trim()?.takeIf { it.isNotBlank() && !it.equals(username, true) }
-    val identityLabel = shownName ?: handle
-    val initial = (shownName ?: username).trim().firstOrNull()?.uppercaseChar() ?: 'R'
-
-    canvas.drawCircle(PAD + 36f, 200f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentInt })
-    val initialPaint = paint(34f, accentInk, semibold).apply { textAlign = Paint.Align.CENTER }
-    val initialBaseline = 200f - (initialPaint.ascent() + initialPaint.descent()) / 2f
-    canvas.drawText(initial.toString(), PAD + 36f, initialBaseline, initialPaint)
 
     val periodText = periodLabel(period).uppercase(Locale.getDefault())
-    val chipPaint = paint(14f, accentInt, medium, spacing = 0.14f)
-    val chipWidth = chipPaint.measureText(periodText) + 30f
-    val chipLeft = RIGHT - chipWidth
-    val chipTop = 183f
-    val chipShape = RectF(chipLeft, chipTop, RIGHT, chipTop + 33f)
+    val pillPaint = paint(18f, accentInt, bold, spacing = 0.10f)
+    val pillTextW = pillPaint.measureText(periodText)
+    val pillW = pillTextW + 40f
+    val pillH = 44f
+    val pillRect = RectF(RIGHT - pillW, 73f, RIGHT, 73f + pillH)
     canvas.drawRoundRect(
-        chipShape, 17f, 17f,
+        pillRect,
+        pillH / 2f,
+        pillH / 2f,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(accentInt, if (darkTheme) 0.14f else 0.10f)
+            color = withAlpha(accentInt, if (darkTheme) 0.16f else 0.12f)
         }
     )
-    canvas.drawRoundRect(
-        chipShape, 17f, 17f,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-            color = withAlpha(accentInt, 0.46f)
-        }
-    )
-    canvas.drawText(periodText, chipLeft + 15f, chipTop + 22f, chipPaint)
+    val pillBaseline = pillRect.centerY() - (pillPaint.ascent() + pillPaint.descent()) / 2f
+    canvas.drawText(periodText, pillRect.left + 20f, pillBaseline, pillPaint)
 
-    canvas.drawText(
-        "LISTENING AS", PAD + 94f, 176f,
-        paint(14f, muted, medium, spacing = 0.18f)
-    )
-    val namePaint = paint(46f, ink, semibold, spacing = -0.02f)
-    canvas.drawEllipsized(
-        identityLabel,
-        PAD + 94f,
-        226f,
-        chipLeft - 24f - (PAD + 94f),
-        namePaint
-    )
-    if (shownName != null) {
-        canvas.drawText(handle, PAD + 94f, 258f, paint(20f, muted, regular))
-    }
-
-    canvas.drawRect(PAD, 298f, RIGHT, 299f, Paint().apply { color = hairline })
-
-    // Hero numbers
+    // 2. Hero number: single unmistakable focus.
     val plays = data.optLong("total_plays", 0L)
     val minutes = data.optLong("minutes", 0L)
-    val daysActive = data.optLong("days_active", 0L)
-    val avg = data.optDouble("avg_daily_plays", 0.0)
-    val longest = data.optLong("longest_streak", 0L)
+    val artistsCount = data.optLong("total_artists", 0L)
+    val tracksCount = data.optLong("total_tracks", 0L)
     val streak = data.optLong("streak_days", 0L)
+    val longest = data.optLong("longest_streak", 0L)
 
+    canvas.drawCircle(PAD + 6f, 214f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentInt })
     canvas.drawText(
-        "${periodLabel(period).uppercase(Locale.getDefault())} · LISTENS",
-        PAD, 350f,
-        paint(15f, accentInt, medium, spacing = 0.18f)
+        "SCROBBLES",
+        PAD + 24f,
+        221f,
+        paint(20f, muted, bold, spacing = 0.14f)
     )
 
     val playsText = formatCount(plays)
     val playsSize = when {
-        playsText.length <= 3 -> 258f
-        playsText.length == 4 -> 214f
-        playsText.length == 5 -> 184f
-        else -> 156f
+        playsText.length <= 2 -> 286f
+        playsText.length == 3 -> 262f
+        playsText.length == 4 -> 222f
+        playsText.length == 5 -> 192f
+        playsText.length == 6 -> 168f
+        else -> 144f
     }
     canvas.drawText(
-        playsText, PAD - 8f, 570f,
-        paint(playsSize, ink, semibold, spacing = -0.045f)
+        playsText,
+        PAD - 10f,
+        444f,
+        paint(playsSize, ink, black, spacing = -0.055f)
     )
 
-    val activeLine = buildString {
-        append(daysActive)
-        append(if (daysActive == 1L) " active day" else " active days")
-        if (avg > 0.0) {
-            append(" · ")
-            append(String.format(Locale.US, "%.1f", avg))
-            append(" per day")
+    // 3. Fluted flat bento strip: 3 essential metrics, zero gradients, zero borders.
+    val stripRect = RectF(PAD, 498f, RIGHT, 646f)
+    canvas.drawRoundRect(
+        stripRect,
+        30f,
+        30f,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tileSurface }
+    )
+    drawFlutes(
+        canvas = canvas,
+        bounds = stripRect,
+        pitch = 16f,
+        lightColor = if (darkTheme) Color.argb(12, 255, 255, 255) else Color.argb(18, 255, 255, 255),
+        shadowColor = if (darkTheme) Color.argb(18, 0, 0, 0) else Color.argb(9, 0, 0, 0),
+        clipRadius = 30f
+    )
+
+    val useCurrentStreak = streak > 0L
+    val streakValue = if (useCurrentStreak) streak else longest
+    val metrics = listOf(
+        MetricCell("TIME", formatMinutes(minutes), false),
+        MetricCell("ARTISTS", if (artistsCount > 0) formatCount(artistsCount) else "—", false),
+        MetricCell(
+            label = if (useCurrentStreak) "STREAK" else "BEST STREAK",
+            value = if (streakValue > 0) "${streakValue}d" else "—",
+            accented = streakValue > 0
+        )
+    )
+
+    val colWidth = stripRect.width() / 3f
+    metrics.forEachIndexed { index, metric ->
+        val colLeft = stripRect.left + index * colWidth
+        val colCenterX = colLeft + colWidth / 2f
+        if (index > 0) {
+            canvas.drawRect(
+                colLeft,
+                stripRect.top + 32f,
+                colLeft + 1.5f,
+                stripRect.bottom - 32f,
+                Paint().apply { color = hairline }
+            )
         }
-    }
-    canvas.drawText(activeLine, PAD, 612f, paint(21f, muted, regular))
+        val valuePaint = paint(
+            size = if (metric.value.length >= 7) 42f else 50f,
+            color = if (metric.accented) accentInt else ink,
+            typeface = extraBold,
+            spacing = -0.03f
+        ).apply { textAlign = Paint.Align.CENTER }
+        canvas.drawEllipsizedCentered(metric.value, colCenterX, 574f, colWidth - 32f, valuePaint)
 
+        val labelPaint = paint(17f, muted, semibold, spacing = 0.14f).apply {
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(metric.label, colCenterX, 610f, labelPaint)
+    }
+
+    // 4. Top Artists with proportional horizontal bars.
     canvas.drawText(
-        "LISTENING TIME", RIGHT, 350f,
-        paint(14f, muted, medium, spacing = 0.16f).apply { textAlign = Paint.Align.RIGHT }
+        "TOP ARTISTS",
+        PAD,
+        722f,
+        paint(19f, muted, bold, spacing = 0.14f)
     )
-    canvas.drawText(
-        formatMinutes(minutes), RIGHT, 412f,
-        paint(54f, ink, semibold, spacing = -0.025f).apply { textAlign = Paint.Align.RIGHT }
-    )
-    canvas.drawRect(742f, 440f, RIGHT, 441f, Paint().apply { color = hairline })
-    canvas.drawText(
-        "LONGEST STREAK", RIGHT, 478f,
-        paint(14f, muted, medium, spacing = 0.16f).apply { textAlign = Paint.Align.RIGHT }
-    )
-    canvas.drawText(
-        if (longest > 0) "$longest ${if (longest == 1L) "day" else "days"}" else "—",
-        RIGHT, 530f,
-        paint(34f, accentInt, semibold, spacing = -0.02f).apply { textAlign = Paint.Align.RIGHT }
-    )
-    if (streak > 0) {
+    if (tracksCount > 0) {
         canvas.drawText(
-            "$streak ${if (streak == 1L) "day" else "days"} and counting",
-            RIGHT, 558f,
-            paint(17f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
+            "${formatCount(tracksCount)} tracks",
+            RIGHT,
+            722f,
+            paint(19f, muted, semibold).apply { textAlign = Paint.Align.RIGHT }
         )
     }
 
-    // Top artists: one featured name, two quiet follow-ups.
-    canvas.drawText(
-        "TOP ARTISTS", PAD, 706f,
-        paint(14f, muted, medium, spacing = 0.18f)
-    )
-    val artists = data.optLong("total_artists", 0L)
-    val tracks = data.optLong("total_tracks", 0L)
-    if (artists > 0 || tracks > 0) {
-        val summary = buildList {
-            if (artists > 0) add("${formatCount(artists)} ARTISTS")
-            if (tracks > 0) add("${formatCount(tracks)} TRACKS")
-        }.joinToString("  ·  ")
-        canvas.drawText(
-            summary, RIGHT, 706f,
-            paint(14f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
-        )
-    }
-
-    val topArtists = data.optJSONArray("top_artists")
-    val top = artistsFrom(topArtists)
+    val top = artistsFrom(data.optJSONArray("top_artists"))
     if (top.isEmpty()) {
-        canvas.drawText(
-            "Keep listening to unlock your chart.",
-            PAD, 782f,
-            paint(28f, muted, regular)
-        )
-    } else {
-        val leader = top.first()
-        canvas.drawText("01", PAD, 764f, paint(22f, accentInt, semibold))
-        canvas.drawEllipsized(
-            leader.first, PAD + 46f, 774f, RIGHT - PAD - 46f - 120f,
-            paint(50f, ink, semibold, spacing = -0.025f)
-        )
-        if (leader.second > 0) {
-            canvas.drawText(
-                formatCount(leader.second), RIGHT, 766f,
-                paint(22f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
-            )
-        }
-        canvas.drawRect(PAD, 798f, RIGHT, 800f, Paint().apply { color = hairline })
-        canvas.drawRect(PAD, 798f, RIGHT, 800f, Paint().apply { color = withAlpha(accentInt, 0.9f) })
-
-        top.drop(1).take(2).forEachIndexed { index, artist ->
-            val baseline = 850f + index * 44f
-            canvas.drawText(
-                (index + 2).toString().padStart(2, '0'),
-                PAD, baseline,
-                paint(19f, accentInt, medium)
-            )
+        val topTrack = firstTrackFrom(data.optJSONArray("top_tracks"))
+        if (topTrack != null) {
             canvas.drawEllipsized(
-                artist.first, PAD + 46f, baseline, RIGHT - PAD - 46f - 100f,
-                paint(27f, ink, medium)
+                topTrack.first,
+                PAD,
+                806f,
+                CONTENT_WIDTH,
+                paint(46f, ink, extraBold, spacing = -0.025f)
             )
+            if (topTrack.second.isNotBlank()) {
+                canvas.drawEllipsized(
+                    topTrack.second,
+                    PAD,
+                    850f,
+                    CONTENT_WIDTH,
+                    paint(26f, muted, semibold)
+                )
+            }
+        } else {
             canvas.drawText(
-                formatCount(artist.second), RIGHT, baseline,
-                paint(18f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
+                "Keep listening to build your chart.",
+                PAD,
+                804f,
+                paint(28f, muted, semibold)
+            )
+        }
+    } else {
+        val maxArtistPlays = top.first().plays.coerceAtLeast(1L)
+        val rowBaselines = listOf(788f, 878f, 962f)
+        top.forEachIndexed { index, artist ->
+            val isLeader = index == 0
+            val baseline = rowBaselines[index]
+            val indexText = (index + 1).toString().padStart(2, '0')
+            val indexColor = if (isLeader) accentInt else muted
+            val nameSize = if (isLeader) 50f else 36f
+            val nameType = if (isLeader) extraBold else bold
+            val countText = if (artist.plays > 0) formatCount(artist.plays) else ""
+            val countSize = if (isLeader) 28f else 24f
+
+            canvas.drawText(
+                indexText,
+                PAD,
+                baseline - if (isLeader) 4f else 2f,
+                paint(if (isLeader) 24f else 20f, indexColor, bold, spacing = 0.04f)
+            )
+
+            val countWidth = if (countText.isNotEmpty()) {
+                val cp = paint(countSize, if (isLeader) ink else muted, bold).apply {
+                    textAlign = Paint.Align.RIGHT
+                }
+                canvas.drawText(countText, RIGHT, baseline, cp)
+                cp.measureText(countText) + 24f
+            } else {
+                0f
+            }
+
+            val nameLeft = PAD + 52f
+            val namePaint = paint(nameSize, ink, nameType, spacing = -0.025f)
+            canvas.drawEllipsized(
+                artist.name,
+                nameLeft,
+                baseline,
+                RIGHT - nameLeft - countWidth,
+                namePaint
+            )
+
+            // Clean proportional fill bar beneath each artist row.
+            val barTop = baseline + if (isLeader) 20f else 17f
+            val barHeight = if (isLeader) 10f else 7f
+            val barRect = RectF(nameLeft, barTop, RIGHT, barTop + barHeight)
+            canvas.drawRoundRect(
+                barRect,
+                barHeight / 2f,
+                barHeight / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = subtleTrack }
+            )
+            val fraction = (artist.plays.toFloat() / maxArtistPlays.toFloat()).coerceIn(0.08f, 1f)
+            val fillColor = when (index) {
+                0 -> accentInt
+                1 -> withAlpha(accentInt, if (darkTheme) 0.58f else 0.62f)
+                else -> withAlpha(accentInt, if (darkTheme) 0.34f else 0.38f)
+            }
+            val fillRight = nameLeft + barRect.width() * fraction
+            canvas.drawRoundRect(
+                RectF(nameLeft, barTop, fillRight, barTop + barHeight),
+                barHeight / 2f,
+                barHeight / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
             )
         }
     }
 
-    // Activity field
+    // 5. Full-width 28-day listening rhythm pulse (crisp rounded bars, zero cramped grid).
+    val dailyCounts = recentDailyCounts(data.optJSONObject("activity")?.optJSONArray("weeks"), 28)
+    val rhythmTopLabel = 1044f
     canvas.drawText(
-        "ACTIVITY", PAD, 968f,
-        paint(14f, muted, medium, spacing = 0.18f)
+        "RHYTHM",
+        PAD,
+        rhythmTopLabel,
+        paint(19f, muted, bold, spacing = 0.14f)
     )
     canvas.drawText(
-        "LAST 26 WEEKS", RIGHT, 968f,
-        paint(14f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
+        "LAST 28 DAYS",
+        RIGHT,
+        rhythmTopLabel,
+        paint(19f, muted, semibold).apply { textAlign = Paint.Align.RIGHT }
+    )
+    drawPulseBars(
+        canvas = canvas,
+        counts = dailyCounts,
+        bounds = RectF(PAD, 1068f, RIGHT, 1184f),
+        accent = accentInt,
+        empty = subtleTrack,
+        darkTheme = darkTheme
     )
 
-    val weeks = recentWeeks(data.optJSONObject("activity")?.optJSONArray("weeks"))
-    if (weeks.isEmpty()) {
-        canvas.drawText(
-            "No activity yet.",
-            PAD, 1040f,
-            paint(26f, muted, regular)
+    // 6. Clean single-line identity footer.
+    canvas.drawRect(PAD, 1226f, RIGHT, 1227.5f, Paint().apply { color = hairline })
+
+    val handle = "@$username"
+    val shownName = displayName?.trim()?.takeIf { it.isNotBlank() && !it.equals(username, true) }
+    val primaryIdentity = shownName ?: handle
+    val initial = (shownName ?: username).trim().firstOrNull()?.uppercaseChar() ?: 'R'
+
+    val avatarCenterY = 1272f
+    val avatarRadius = 24f
+    canvas.drawCircle(
+        PAD + avatarRadius,
+        avatarCenterY,
+        avatarRadius,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentInt }
+    )
+    val initPaint = paint(24f, accentInk, extraBold).apply { textAlign = Paint.Align.CENTER }
+    val initBase = avatarCenterY - (initPaint.ascent() + initPaint.descent()) / 2f
+    canvas.drawText(initial.toString(), PAD + avatarRadius, initBase, initPaint)
+
+    val dateText = LocalDate.now()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    val metaText = if (serverHost.isNotBlank()) "$serverHost  ·  $dateText" else dateText
+    val metaPaint = paint(19f, muted, semibold).apply { textAlign = Paint.Align.RIGHT }
+    val metaWidth = metaPaint.measureText(metaText) + 28f
+    canvas.drawText(metaText, RIGHT, 1279f, metaPaint)
+
+    val identityLeft = PAD + avatarRadius * 2f + 16f
+    val identityPaint = paint(25f, ink, bold, spacing = -0.02f)
+    if (shownName != null) {
+        canvas.drawEllipsized(
+            primaryIdentity,
+            identityLeft,
+            1268f,
+            RIGHT - identityLeft - metaWidth,
+            identityPaint
+        )
+        canvas.drawEllipsized(
+            handle,
+            identityLeft,
+            1294f,
+            RIGHT - identityLeft - metaWidth,
+            paint(18f, muted, medium)
         )
     } else {
-        drawActivity(
-            canvas = canvas,
-            weeks = weeks,
-            accent = accentInt,
-            empty = withAlpha(ink, if (darkTheme) 0.09f else 0.08f),
-            muted = muted,
-            medium = medium,
-            darkTheme = darkTheme
-        )
-        drawLegend(
-            canvas = canvas,
-            accent = accentInt,
-            empty = withAlpha(ink, if (darkTheme) 0.09f else 0.08f),
-            muted = muted,
-            medium = medium
+        canvas.drawEllipsized(
+            primaryIdentity,
+            identityLeft,
+            1280f,
+            RIGHT - identityLeft - metaWidth,
+            identityPaint
         )
     }
-
-    // Current streak sits beside the activity field, not in another card.
-    canvas.drawText(
-        "CURRENT STREAK", RIGHT, 1032f,
-        paint(12f, muted, medium, spacing = 0.12f).apply { textAlign = Paint.Align.RIGHT }
-    )
-    canvas.drawText(
-        if (streak > 0) "$streak" else "—", RIGHT, 1092f,
-        paint(54f, accentInt, semibold, spacing = -0.03f).apply { textAlign = Paint.Align.RIGHT }
-    )
-    if (streak > 0) {
-        canvas.drawText(
-            if (streak == 1L) "day" else "days", RIGHT, 1122f,
-            paint(19f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
-        )
-    }
-
-    // Footer
-    canvas.drawRect(PAD, 1258f, RIGHT, 1259f, Paint().apply { color = hairline })
-    drawLogo(canvas, context, withAlpha(accentInt, 0.85f), PAD, 1280f, 20)
-    canvas.drawText(
-        serverHost, PAD + 30f, 1297f,
-        paint(18f, withAlpha(ink, 0.66f), medium)
-    )
-    canvas.drawText(
-        LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())),
-        RIGHT, 1297f,
-        paint(18f, muted, regular).apply { textAlign = Paint.Align.RIGHT }
-    )
 
     return bitmap
 }
@@ -386,6 +402,84 @@ fun shareStatsCard(context: Context, bitmap: Bitmap): Boolean {
     return true
 }
 
+private data class MetricCell(val label: String, val value: String, val accented: Boolean)
+private data class ArtistRow(val name: String, val plays: Long)
+
+private fun drawFlutes(
+    canvas: Canvas,
+    bounds: RectF,
+    pitch: Float,
+    lightColor: Int,
+    shadowColor: Int,
+    clipRadius: Float
+) {
+    canvas.save()
+    if (clipRadius > 0f) {
+        val clipPath = android.graphics.Path().apply {
+            addRoundRect(bounds, clipRadius, clipRadius, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(clipPath)
+    } else {
+        canvas.clipRect(bounds)
+    }
+    val lightPaint = Paint().apply { color = lightColor }
+    val shadowPaint = Paint().apply { color = shadowColor }
+    val stripeW = (pitch * 0.24f).coerceAtLeast(2f)
+    var x = bounds.left
+    while (x < bounds.right) {
+        canvas.drawRect(x, bounds.top, x + stripeW, bounds.bottom, lightPaint)
+        if (shadowColor != Color.TRANSPARENT) {
+            canvas.drawRect(x + stripeW, bounds.top, x + stripeW * 1.8f, bounds.bottom, shadowPaint)
+        }
+        x += pitch
+    }
+    canvas.restore()
+}
+
+private fun drawPulseBars(
+    canvas: Canvas,
+    counts: List<Int>,
+    bounds: RectF,
+    accent: Int,
+    empty: Int,
+    darkTheme: Boolean
+) {
+    val barCount = 28
+    val padded = if (counts.size >= barCount) {
+        counts.takeLast(barCount)
+    } else {
+        List(barCount - counts.size) { 0 } + counts
+    }
+    val max = padded.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val totalGap = bounds.width() * 0.34f
+    val gap = totalGap / (barCount - 1)
+    val barW = (bounds.width() - totalGap) / barCount
+    val minH = 12f
+    val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val lastActive = padded.indexOfLast { it > 0 }
+
+    padded.forEachIndexed { index, count ->
+        val left = bounds.left + index * (barW + gap)
+        val fraction = if (count <= 0) 0f else count.toFloat() / max.toFloat()
+        val height = if (count <= 0) minH else (minH + (bounds.height() - minH) * fraction)
+        val top = bounds.bottom - height
+        barPaint.color = when {
+            count <= 0 -> empty
+            index == lastActive || index == barCount - 1 -> accent
+            fraction >= 0.72f -> withAlpha(accent, if (darkTheme) 0.88f else 0.90f)
+            fraction >= 0.40f -> withAlpha(accent, if (darkTheme) 0.56f else 0.60f)
+            else -> withAlpha(accent, if (darkTheme) 0.34f else 0.38f)
+        }
+        val radius = barW / 2f
+        canvas.drawRoundRect(
+            RectF(left, top, left + barW, bounds.bottom),
+            radius,
+            radius,
+            barPaint
+        )
+    }
+}
+
 private fun drawLogo(
     canvas: Canvas,
     context: Context,
@@ -401,8 +495,6 @@ private fun drawLogo(
     }
 }
 
-private data class ArtistRow(val first: String, val second: Long)
-
 private fun artistsFrom(items: JSONArray?): List<ArtistRow> {
     if (items == null) return emptyList()
     val result = mutableListOf<ArtistRow>()
@@ -414,80 +506,23 @@ private fun artistsFrom(items: JSONArray?): List<ArtistRow> {
     return result
 }
 
-private fun drawActivity(
-    canvas: Canvas,
-    weeks: List<List<Int?>>,
-    accent: Int,
-    empty: Int,
-    muted: Int,
-    medium: Typeface,
-    darkTheme: Boolean
-) {
-    val cell = 23f
-    val gap = 5f
-    val pitch = cell + gap
-    val gridLeft = PAD + 22f
-    val gridTop = 996f
-    val max = weeks.flatten().filterNotNull().maxOrNull()?.coerceAtLeast(1) ?: 1
-    val todayIndex = LocalDate.now().dayOfWeek.value - 1
-
-    val labelPaint = paint(9f, muted, medium, spacing = 0.02f).apply {
-        textAlign = Paint.Align.RIGHT
-    }
-    listOf(0 to "M", 2 to "W", 4 to "F").forEach { (day, label) ->
-        val center = gridTop + day * pitch + cell / 2f
-        val baseline = center - (labelPaint.ascent() + labelPaint.descent()) / 2f
-        canvas.drawText(label, PAD + 14f, baseline, labelPaint)
-    }
-
-    val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    weeks.forEachIndexed { weekIndex, week ->
-        week.forEachIndexed { dayIndex, count ->
-            if (count == null) return@forEachIndexed
-            val left = gridLeft + weekIndex * pitch
-            val top = gridTop + dayIndex * pitch
-            cellPaint.color = heatColor(count, max, accent, empty)
-            canvas.drawRoundRect(
-                RectF(left, top, left + cell, top + cell),
-                6f, 6f, cellPaint
-            )
-            if (weekIndex == weeks.lastIndex && dayIndex == todayIndex && count != null) {
-                canvas.drawRoundRect(
-                    RectF(left, top, left + cell, top + cell),
-                    6f, 6f,
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        strokeWidth = 1.5f
-                        color = accent
-                    }
-                )
-            }
-        }
-    }
+private fun firstTrackFrom(items: JSONArray?): Pair<String, String>? {
+    val item = items?.optJSONObject(0) ?: return null
+    val track = item.optString("track").ifBlank { return null }
+    val artist = item.optString("artist")
+    return track to artist
 }
 
-private fun drawLegend(
-    canvas: Canvas,
-    accent: Int,
-    empty: Int,
-    muted: Int,
-    medium: Typeface
-) {
-    val baseline = 1234f
-    val labelPaint = paint(11f, muted, medium, spacing = 0.14f)
-    canvas.drawText("LESS", PAD, baseline, labelPaint)
-    var x = PAD + 42f
-    listOf(0, 1, 4, 8).forEach { level ->
-        canvas.drawRoundRect(
-            RectF(x, baseline - 13f, x + 13f, baseline),
-            4f, 4f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = heatColor(level, 8, accent, empty)
-            }
-        )
-        x += 17f
+private fun recentDailyCounts(weeks: JSONArray?, limit: Int): List<Int> {
+    if (weeks == null) return emptyList()
+    val days = mutableListOf<Int>()
+    for (i in 0 until weeks.length()) {
+        val week = weeks.optJSONArray(i) ?: continue
+        for (d in 0..6) {
+            if (!week.isNull(d)) days += week.optInt(d, 0)
+        }
     }
-    canvas.drawText("MORE", x + 4f, baseline, labelPaint)
+    return days.takeLast(limit)
 }
 
 private fun paint(
@@ -509,6 +544,7 @@ private fun Canvas.drawEllipsized(
     maxWidth: Float,
     paint: Paint
 ) {
+    if (maxWidth <= 0f) return
     if (paint.measureText(text) <= maxWidth) {
         drawText(text, x, baseline, paint)
         return
@@ -519,28 +555,22 @@ private fun Canvas.drawEllipsized(
     drawText(text.take(fitted).trimEnd() + ellipsis, x, baseline, paint)
 }
 
-private fun recentWeeks(weeks: JSONArray?): List<List<Int?>> {
-    if (weeks == null) return emptyList()
-    val result = mutableListOf<List<Int?>>()
-    for (i in 0 until weeks.length()) {
-        val week = weeks.optJSONArray(i) ?: continue
-        result += (0..6).map { day ->
-            if (week.isNull(day)) null else week.optInt(day, 0)
-        }
+private fun Canvas.drawEllipsizedCentered(
+    text: String,
+    centerX: Float,
+    baseline: Float,
+    maxWidth: Float,
+    paint: Paint
+) {
+    if (maxWidth <= 0f) return
+    if (paint.measureText(text) <= maxWidth) {
+        drawText(text, centerX, baseline, paint)
+        return
     }
-    return result.takeLast(26)
-}
-
-private fun heatColor(count: Int, max: Int, accent: Int, empty: Int): Int {
-    if (count <= 0) return empty
-    val fraction = count.toFloat() / max.coerceAtLeast(1)
-    val alpha = when {
-        fraction < 0.25f -> 0.26f
-        fraction < 0.5f -> 0.45f
-        fraction < 0.75f -> 0.68f
-        else -> 1f
-    }
-    return withAlpha(accent, alpha)
+    val ellipsis = "…"
+    val available = (maxWidth - paint.measureText(ellipsis)).coerceAtLeast(0f)
+    val fitted = paint.breakText(text, true, available, null)
+    drawText(text.take(fitted).trimEnd() + ellipsis, centerX, baseline, paint)
 }
 
 private fun withAlpha(color: Int, alpha: Float): Int =

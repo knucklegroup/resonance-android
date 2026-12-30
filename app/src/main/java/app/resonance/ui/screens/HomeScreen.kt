@@ -28,16 +28,17 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import app.resonance.ui.kit.RButton
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RIconButton
+import app.resonance.ui.kit.RProgressBar
+import app.resonance.ui.kit.RPullToRefresh
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.rPressable
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,8 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,6 +67,9 @@ import app.resonance.data.songdetails.toSongSeed
 import app.resonance.widget.ResonanceWidgetProvider
 import app.resonance.ui.NowPlaying
 import app.resonance.ui.artworkUrlFor
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Brush
 import app.resonance.ui.components.ArtworkImage
 import app.resonance.ui.components.Avatar
 import app.resonance.ui.components.BrandHeader
@@ -70,10 +77,13 @@ import app.resonance.ui.components.BrandMark
 import app.resonance.ui.components.EmptyState
 import app.resonance.ui.components.EqualizerBars
 import app.resonance.ui.components.Eyebrow
+import app.resonance.ui.components.HomeRecentSkeleton
+import app.resonance.ui.components.HomeRecommendationsSkeleton
+import app.resonance.ui.components.HomeStatsSkeleton
 import app.resonance.ui.components.InlineMessage
-import app.resonance.ui.components.PageLoading
 import app.resonance.ui.components.ResonanceCard
 import app.resonance.ui.components.SectionHeader
+import app.resonance.ui.components.ShimmerRefreshBar
 import app.resonance.ui.components.SongDetailsSheet
 import app.resonance.ui.components.StatStrip
 import app.resonance.ui.components.SwipeToDeleteScrobbleRow
@@ -82,7 +92,11 @@ import app.resonance.ui.components.formatCount
 import app.resonance.ui.components.formatListenTime
 import app.resonance.ui.components.formatMinutes
 import app.resonance.ui.components.formatScore
+import app.resonance.ui.components.pressFeedback
 import app.resonance.ui.theme.Amber
+import app.resonance.ui.theme.LocalResonanceDarkTheme
+import app.resonance.ui.theme.cardRimColor
+import app.resonance.ui.theme.dividerHairlineColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -98,7 +112,6 @@ private data class ArtworkTarget(val artist: String, val track: String, val albu
     val key: String get() = "$artist|||$track"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     store: SecureStore,
@@ -320,7 +333,7 @@ fun HomeScreen(
     val todayArtists = today?.optLong("total_artists", 0L)
     val todayMinutes = today?.optLong("minutes", 0L)
 
-    PullToRefreshBox(
+    RPullToRefresh(
         isRefreshing = refreshing,
         onRefresh = retry,
         modifier = Modifier.fillMaxSize()
@@ -355,7 +368,20 @@ fun HomeScreen(
                     item {
                         NowPlayingHero(
                             nowPlaying = nowPlaying,
-                            artwork = nowPlayingArtwork
+                            artwork = nowPlayingArtwork,
+                            onClick = {
+                                val resolvedArtwork = nowPlayingArtwork ?: nowPlaying.artwork
+                                selectedSongJson = JSONObject()
+                                    .put("track", nowPlaying.track)
+                                    .put("artist", nowPlaying.artist)
+                                    .apply {
+                                        if (!nowPlaying.album.isNullOrBlank()) {
+                                            put("album", nowPlaying.album)
+                                        }
+                                    }
+                                    .toString()
+                                selectedSongArtwork = resolvedArtwork
+                            }
                         )
                     }
                 }
@@ -381,31 +407,37 @@ fun HomeScreen(
                         title = "Today",
                         supporting = "Your listening since midnight",
                         action = {
-                            TextButton(onClick = onOpenStats) { Text("Details") }
+                            RGhostButton(onClick = onOpenStats) { RText("Details") }
                         }
                     )
                 }
                 item {
-                    StatStrip(
-                        listOf(
-                            (todayPlays?.let(::formatCount) ?: "—") to "Scrobbles",
-                            (todayArtists?.let(::formatCount) ?: "—") to "Artists",
-                            (todayMinutes?.let(::formatMinutes) ?: "—") to "Listening"
+                    if (today == null && loading) {
+                        HomeStatsSkeleton()
+                    } else {
+                        TodayBentoSection(
+                            plays = todayPlays?.let(::formatCount) ?: "—",
+                            artists = todayArtists?.let(::formatCount) ?: "—",
+                            listening = todayMinutes?.let(::formatMinutes) ?: "—",
+                            onClick = onOpenStats
                         )
-                    )
+                    }
+                }
+                if (loading && (recent != null || today != null)) {
+                    item { ShimmerRefreshBar() }
                 }
 
                 item {
                     SectionHeader(
                         title = "Recently played",
                         action = {
-                            TextButton(onClick = onOpenHistory) { Text("See all") }
+                            RGhostButton(onClick = onOpenHistory) { RText("See all") }
                         }
                     )
                 }
                 item {
                     when {
-                        recent == null && loading -> PageLoading("Loading your scrobbles")
+                        recent == null && loading -> HomeRecentSkeleton(count = 5)
                         recent == null -> EmptyState(
                             icon = Icons.Rounded.CloudOff,
                             title = "Couldn't load your history",
@@ -438,11 +470,11 @@ fun HomeScreen(
                         title = "Made for you",
                         supporting = recommendationMeta,
                         action = {
-                            IconButton(onClick = retry, enabled = !refreshing) {
-                                Icon(
+                            RIconButton(onClick = retry, enabled = !refreshing) {
+                                RIcon(
                                     Icons.Rounded.Refresh,
                                     contentDescription = "Refresh recommendations",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = RTheme.colors.inkMuted
                                 )
                             }
                         }
@@ -458,7 +490,7 @@ fun HomeScreen(
                 }
                 item {
                     when {
-                        recommendations == null && loading -> PageLoading("Finding your next favourites")
+                        recommendations == null && loading -> HomeRecommendationsSkeleton(count = 3)
                         recommendations == null -> EmptyState(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Recommendations are warming up",
@@ -528,73 +560,301 @@ private fun HomeHeader(
                             .clickable(onClick = onOpenProfile)
                     )
                 } else {
-                    TextButton(onClick = onRequestLogin) { Text("Sign in") }
+                    RGhostButton(onClick = onRequestLogin) { RText("Sign in") }
                 }
             }
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         if (username != null) {
-            Text(
+            RText(
                 text = "Listening",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
-            Text(
+            RText(
                 text = displayName ?: username,
-                style = MaterialTheme.typography.displaySmall,
+                style = RTheme.type.displayMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         } else {
-            Text(
+            RText(
                 text = "Your listening archive",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
-            Text(text = "Every listen, kept", style = MaterialTheme.typography.displaySmall)
+            RText(
+                text = "Every listen, kept",
+                style = RTheme.type.displayMedium
+            )
         }
     }
 }
 
 @Composable
-private fun NowPlayingHero(nowPlaying: NowPlaying, artwork: String?) {
-    ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(16.dp)
+private fun TodayBentoSection(
+    plays: String,
+    artists: String,
+    listening: String,
+    onClick: () -> Unit
+) {
+    val accent = RTheme.colors.accent
+    val dark = LocalResonanceDarkTheme.current
+    val baseColor = RTheme.colors.surface
+    val heroInteraction = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ArtworkImage(
-                model = artwork ?: nowPlaying.artwork,
-                contentDescription = "Now playing artwork",
-                modifier = Modifier.size(84.dp),
-                cornerRadius = 12.dp
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("Now playing")
-                    Spacer(Modifier.weight(1f))
-                    if (nowPlaying.isPlaying) EqualizerBars()
+        // Clean flat hero tile with subtle fluted ribs — no gradient, no visualizer icon.
+        RSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .rPressable(heroInteraction, pressedScale = 0.98f, onClick = onClick),
+            shape = RoundedCornerShape(24.dp),
+            color = baseColor
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                FlutedSurfaceOverlay(dark = dark, modifier = Modifier.matchParentSize())
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    RText(
+                        text = "SCROBBLES TODAY",
+                        style = RTheme.type.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.0.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = accent
+                    )
+                    RText(
+                        text = plays,
+                        style = RTheme.type.displayLarge.copy(
+                            fontSize = 46.sp,
+                            lineHeight = 50.sp,
+                            letterSpacing = (-2.0).sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = RTheme.colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
+            }
+        }
+
+        // Compact split metric tiles for Artists & Listening time.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TodaySubTile(
+                value = artists,
+                label = "ARTISTS",
+                dark = dark,
+                modifier = Modifier.weight(1f),
+                onClick = onClick
+            )
+            TodaySubTile(
+                value = listening,
+                label = "LISTENING",
+                dark = dark,
+                modifier = Modifier.weight(1f),
+                onClick = onClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodaySubTile(
+    value: String,
+    label: String,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    RSurface(
+        modifier = modifier.rPressable(interaction, pressedScale = 0.97f, onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        color = RTheme.colors.surface
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            FlutedSurfaceOverlay(dark = dark, modifier = Modifier.matchParentSize())
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                RText(
+                    text = value,
+                    style = RTheme.type.displayMedium.copy(
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
+                        letterSpacing = (-1.1).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = RTheme.colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                RText(
+                    text = label,
+                    style = RTheme.type.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.9.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = RTheme.colors.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlutedSurfaceOverlay(
+    dark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val ribWidth = 10.dp.toPx().coerceAtLeast(12f)
+        val highlightAlpha = if (dark) 0.055f else 0.36f
+        val shadeAlpha = if (dark) 0.18f else 0.045f
+        var x = 0f
+        while (x < size.width) {
+            val sliceW = ribWidth.coerceAtMost(size.width - x)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to androidx.compose.ui.graphics.Color.White.copy(alpha = highlightAlpha),
+                        0.35f to androidx.compose.ui.graphics.Color.White.copy(alpha = highlightAlpha * 0.15f),
+                        0.65f to androidx.compose.ui.graphics.Color.Black.copy(alpha = shadeAlpha * 0.25f),
+                        1.0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = shadeAlpha)
+                    ),
+                    startX = x,
+                    endX = x + sliceW
+                ),
+                topLeft = androidx.compose.ui.geometry.Offset(x, 0f),
+                size = androidx.compose.ui.geometry.Size(sliceW, size.height)
+            )
+            x += ribWidth
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingHero(
+    nowPlaying: NowPlaying,
+    artwork: String?,
+    onClick: () -> Unit
+) {
+    val dark = LocalResonanceDarkTheme.current
+    val accent = RTheme.colors.accent
+    val outerShape = RoundedCornerShape(28.dp)
+    val artShape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+
+    // Clean, flat architectural stage — Now Playing label + visualizer only, zero dot, gradient, badge, or slider.
+    RSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .rPressable(interaction, pressedScale = 0.985f, onClick = onClick),
+        shape = outerShape,
+        color = RTheme.colors.surface,
+        contentColor = RTheme.colors.ink
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(104.dp)
+                    .shadow(
+                        elevation = if (dark) 16.dp else 10.dp,
+                        shape = artShape,
+                        ambientColor = accent.copy(alpha = 0.35f),
+                        spotColor = Color.Black.copy(alpha = if (dark) 0.6f else 0.22f)
+                    )
+            ) {
+                ArtworkImage(
+                    model = artwork ?: nowPlaying.artwork,
+                    contentDescription = "Now playing artwork",
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 20.dp
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RText(
+                        text = "Now Playing",
+                        style = RTheme.type.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            letterSpacing = 0.3.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = accent,
+                        maxLines = 1
+                    )
+                    if (nowPlaying.isPlaying) {
+                        EqualizerBars(color = accent)
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+
+                RText(
                     text = nowPlaying.track,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = RTheme.type.titleLarge.copy(
+                        fontSize = 21.sp,
+                        lineHeight = 25.sp,
+                        letterSpacing = (-0.55).sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = RTheme.colors.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = nowPlaying.artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = RTheme.colors.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!nowPlaying.album.isNullOrBlank()) {
-                    Text(
+                    RText(
                         text = nowPlaying.album,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodySmall.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -607,32 +867,31 @@ private fun NowPlayingHero(nowPlaying: NowPlaying, artwork: String?) {
 @Composable
 private fun DetectionPrompt(onEnableDetection: () -> Unit) {
     ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(16.dp)
+        color = RTheme.colors.surface,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Amber.copy(alpha = 0.14f)),
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(RTheme.colors.amber.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = Amber, modifier = Modifier.size(20.dp))
+                RIcon(Icons.Rounded.GraphicEq, null, tint = RTheme.colors.amber, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Detection is off", style = MaterialTheme.typography.titleSmall)
-                Text(
+                RText("Detection is off", style = RTheme.type.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                RText(
                     "Grant notification access so Resonance can see what's playing in other apps.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
-        Button(onClick = onEnableDetection, modifier = Modifier.fillMaxWidth()) {
-            Text("Enable detection")
+        RButton(onClick = onEnableDetection, modifier = Modifier.fillMaxWidth()) {
+            RText("Enable detection")
         }
     }
 }
@@ -643,39 +902,39 @@ private fun ListenerDisconnectedPrompt(
     onOpenSettings: () -> Unit
 ) {
     ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(16.dp)
+        color = RTheme.colors.surface,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Amber.copy(alpha = 0.14f)),
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(RTheme.colors.amber.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = Amber, modifier = Modifier.size(20.dp))
+                RIcon(Icons.Rounded.GraphicEq, null, tint = RTheme.colors.amber, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Listener disconnected", style = MaterialTheme.typography.titleSmall)
-                Text(
+                RText("Listener disconnected", style = RTheme.type.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                RText(
                     "Notification access is granted, but the detection service is not connected right now.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(onClick = onReconnect, modifier = Modifier.weight(1f)) {
-                Text("Reconnect")
+            RButton(onClick = onReconnect, modifier = Modifier.weight(1f)) {
+                RText("Reconnect")
             }
-            TextButton(onClick = onOpenSettings) {
-                Text("Settings")
+            RGhostButton(onClick = onOpenSettings) {
+                RText("Settings")
             }
         }
     }
@@ -683,35 +942,43 @@ private fun ListenerDisconnectedPrompt(
 
 @Composable
 private fun WelcomePanel(onRequestLogin: () -> Unit) {
-    ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val primary = RTheme.colors.accent
+    RSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = RTheme.colors.surface
     ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
+        Column(
+            Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            BrandMark(size = 32.dp, tint = MaterialTheme.colorScheme.primary)
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(RTheme.colors.surfaceHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                BrandMark(size = 26.dp, tint = primary)
+            }
+            RText("Every listen, kept", style = RTheme.type.headlineMedium)
+            RText(
+                "Resonance is a private home for your listening history. Connect your account and this app will scrobble what you play, automatically.",
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
+            )
+            RButton(
+                onClick = onRequestLogin,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                RText("Connect your account")
+            }
+            RText(
+                "Already scrobbling elsewhere? Your history and imports live on the Resonance website.",
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
+            )
         }
-        Text("Every listen, kept", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Resonance is a private home for your listening history. Connect your account and this app will scrobble what you play, automatically.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Button(onClick = onRequestLogin, modifier = Modifier.fillMaxWidth()) {
-            Text("Connect your account", modifier = Modifier.padding(vertical = 3.dp))
-        }
-        Text(
-            "Already scrobbling elsewhere? Your history and imports live on the Resonance website.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -726,13 +993,13 @@ private fun WelcomeFeatures() {
             title = "Automatic scrobbling",
             body = "Detects playback from compatible music apps and submits listens in the background."
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        RHairline(color = dividerHairlineColor())
         FeatureRow(
             icon = Icons.Rounded.BarChart,
             title = "Stats that stay with you",
             body = "Recaps, streaks, listening clocks and top artists for any period."
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        RHairline(color = dividerHairlineColor())
         FeatureRow(
             icon = Icons.Rounded.Lock,
             title = "Your data, your server",
@@ -751,18 +1018,18 @@ private fun FeatureRow(icon: ImageVector, title: String, body: String) {
             Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
+                .background(RTheme.colors.accent.copy(alpha = 0.11f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            RIcon(icon, null, tint = RTheme.colors.accent, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
+            RText(title, style = RTheme.type.titleSmall)
+            RText(
                 body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
         }
     }
@@ -778,7 +1045,12 @@ private fun RecentList(
     onRevealChange: (String?) -> Unit,
     onDelete: (JSONObject, String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.Top) {
+    // Borderless, open-canvas track list — no enclosing card container.
+    val canvasColor = RTheme.colors.canvas
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.Top
+    ) {
         items.forEachIndexed { index, item ->
             val artist = item.optString("artist", "Unknown artist")
             val track = item.optString("track", "Unknown track")
@@ -790,6 +1062,7 @@ private fun RecentList(
                 enabled = item.optString("id").isNotBlank(),
                 revealed = revealedKey == rowKey,
                 deleting = deletingKey == rowKey,
+                foregroundColor = canvasColor,
                 onRevealChange = { open -> onRevealChange(if (open) rowKey else null) },
                 onDelete = { onDelete(item, rowKey) }
             ) { _ ->
@@ -827,7 +1100,7 @@ private fun RecommendationRow(
 ) {
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(vertical = 4.dp)
     ) {
         items(count = items.size) { index ->
@@ -853,62 +1126,73 @@ private fun RecommendationCard(
     val artist = item.optString("artist", "Unknown artist")
     val track = item.optString("track", "Unknown track")
     val score = item.optDouble("score", 0.0).coerceIn(0.0, 1.0)
-    Surface(
+    val accent = RTheme.colors.accent
+    val interaction = remember { MutableInteractionSource() }
+
+    // Unobstructed square editorial sleeve floating directly on the open canvas.
+    Column(
         modifier = Modifier
-            .width(168.dp)
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .width(192.dp)
+            .rPressable(interaction, pressedScale = 0.96f, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ArtworkImage(
-                model = artwork,
-                contentDescription = "Artwork for $track by $artist",
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                cornerRadius = 8.dp
+        ArtworkImage(
+            model = artwork,
+            contentDescription = "Artwork for $track by $artist",
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            cornerRadius = 22.dp
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            RText(
+                text = track,
+                style = RTheme.type.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = RTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = track,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Match",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    formatScore(score),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant)
+            RText(
+                text = artist,
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
-                    Modifier
-                        .fillMaxWidth(score.toFloat())
-                        .height(4.dp)
-                        .background(MaterialTheme.colorScheme.primary)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(RTheme.colors.surfaceHigh)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(score.toFloat().coerceIn(0.08f, 1f))
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                }
+                RText(
+                    text = formatScore(score),
+                    style = RTheme.type.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = accent
                 )
             }
         }
@@ -922,12 +1206,12 @@ private fun FooterNote() {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BrandMark(size = 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        BrandMark(size = 14.dp, tint = RTheme.colors.inkMuted)
         Spacer(Modifier.width(8.dp))
-        Text(
+        RText(
             "Synced with ${ResonanceServer.hostLabel()}",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = RTheme.type.bodySmall.copy(fontSize = 11.sp),
+            color = RTheme.colors.inkMuted
         )
     }
 }

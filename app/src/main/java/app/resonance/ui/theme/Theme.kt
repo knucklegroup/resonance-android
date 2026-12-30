@@ -1,118 +1,171 @@
 package app.resonance.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.unit.dp
 
-private val AmberContainer = Color(0xFF3A2C10)
-private val ErrorContainer = Color(0xFF3B1210)
+private val ErrorContainer = Color(0xFF311618)
 
 /** Lets screens (such as the share card) paint in the active light/dark mode. */
 val LocalResonanceDarkTheme = staticCompositionLocalOf { true }
 
-/**
- * Pulls a neutral surface a few percent toward the active accent. The panes
- * read as charcoal (or warm paper) with a hint of the chosen hue instead of
- * keeping the emerald cast of the original brand palette.
- */
+/** Custom Material-free Resonance color tokens tuned for borderless tonal minimalism. */
+@Immutable
+data class RColorPalette(
+    val dark: Boolean,
+    val accent: Color,
+    val accentLip: Color,
+    val accentHighlight: Color,
+    val onAccent: Color,
+    val accentContainer: Color,
+    val onAccentContainer: Color,
+    val canvas: Color,
+    val surface: Color,
+    val surfaceRaised: Color,
+    val surfaceHigh: Color,
+    val surfaceHighest: Color,
+    val cardLip: Color,
+    val ink: Color,
+    val inkSecondary: Color,
+    val inkMuted: Color,
+    val hairline: Color,
+    val hairlineStrong: Color,
+    val imageRim: Color,
+    val amber: Color,
+    val amberLip: Color,
+    val infoBlue: Color,
+    val infoBlueLip: Color,
+    val danger: Color,
+    val dangerLip: Color,
+    val onDanger: Color,
+    val dangerContainer: Color,
+    val onDangerContainer: Color,
+    val skeletonBase: Color,
+    val skeletonHighlight: Color,
+    val scrim: Color
+)
+
+val LocalRColors = staticCompositionLocalOf {
+    buildRColors(AccentOption.Emerald, darkTheme = true)
+}
+
+val LocalRType = staticCompositionLocalOf { ResonanceTypeScale }
+
+val LocalRContentColor = staticCompositionLocalOf { Mist }
+
+val LocalRTextStyle = staticCompositionLocalOf { ResonanceTypeScale.bodyMedium }
+
+/** Ergonomic accessor for the custom Resonance design system. */
+object RTheme {
+    val colors: RColorPalette
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRColors.current
+
+    val type: RTypeScale
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRType.current
+
+    val dark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalResonanceDarkTheme.current
+}
+
 private fun tinted(base: Color, accent: Color, amount: Float): Color =
     lerp(base, accent, amount)
 
-private fun resonanceDarkColors(accent: AccentOption) = darkColorScheme(
-    primary = accent.primary,
-    onPrimary = accent.onPrimary,
-    primaryContainer = accent.container,
-    onPrimaryContainer = accent.soft,
-    inversePrimary = accent.soft,
-    secondary = MistDim,
-    onSecondary = Ink,
-    secondaryContainer = tinted(SurfaceHigh, accent.primary, 0.08f),
-    onSecondaryContainer = Mist,
-    tertiary = Amber,
-    onTertiary = Ink,
-    tertiaryContainer = AmberContainer,
-    onTertiaryContainer = Amber,
-    background = tinted(Ink, accent.primary, 0.015f),
-    onBackground = Mist,
-    surface = tinted(Ink, accent.primary, 0.015f),
-    onSurface = Mist,
-    surfaceVariant = tinted(SurfaceContainer, accent.primary, 0.07f),
-    onSurfaceVariant = Muted,
-    surfaceTint = accent.primary,
-    inverseSurface = Mist,
-    inverseOnSurface = Ink,
-    error = ErrorRed,
-    onError = OnErrorRed,
-    errorContainer = ErrorContainer,
-    onErrorContainer = ErrorRed,
-    outline = tinted(Outline, accent.primary, 0.08f),
-    outlineVariant = tinted(OutlineSoft, accent.primary, 0.06f),
-    scrim = Ink,
-    surfaceBright = tinted(SurfaceHighest, accent.primary, 0.09f),
-    surfaceDim = tinted(Ink, accent.primary, 0.015f),
-    surfaceContainerLowest = tinted(InkElevated, accent.primary, 0.03f),
-    surfaceContainerLow = tinted(SurfaceLow, accent.primary, 0.05f),
-    surfaceContainer = tinted(SurfaceContainer, accent.primary, 0.07f),
-    surfaceContainerHigh = tinted(SurfaceHigh, accent.primary, 0.08f),
-    surfaceContainerHighest = tinted(SurfaceHighest, accent.primary, 0.09f)
-)
+fun computeLipColor(base: Color, amount: Float = 0.0f): Color = base
 
-private fun resonanceLightColors(accent: AccentOption) = lightColorScheme(
-    primary = accent.lightPrimary,
-    onPrimary = Color.White,
-    primaryContainer = accent.lightContainer,
-    onPrimaryContainer = accent.lightSoft,
-    inversePrimary = accent.primary,
-    secondary = LightSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = tinted(LightSecondaryContainer, accent.lightPrimary, 0.05f),
-    onSecondaryContainer = LightOnSecondaryContainer,
-    tertiary = LightAmber,
-    onTertiary = Color.White,
-    tertiaryContainer = LightAmberContainer,
-    onTertiaryContainer = LightOnAmberContainer,
-    background = Paper,
-    onBackground = LightInk,
-    surface = Paper,
-    onSurface = LightInk,
-    surfaceVariant = tinted(PaperContainer, accent.lightPrimary, 0.03f),
-    onSurfaceVariant = LightMuted,
-    surfaceTint = accent.lightPrimary,
-    inverseSurface = LightInk,
-    inverseOnSurface = Paper,
-    error = LightErrorRed,
-    onError = LightOnErrorRed,
-    errorContainer = LightErrorContainer,
-    onErrorContainer = LightOnErrorContainer,
-    outline = tinted(LightOutline, accent.lightPrimary, 0.06f),
-    outlineVariant = tinted(LightOutlineSoft, accent.lightPrimary, 0.06f),
-    scrim = LightInk,
-    surfaceBright = PaperLowest,
-    surfaceDim = tinted(PaperHigh, accent.lightPrimary, 0.04f),
-    surfaceContainerLowest = PaperLowest,
-    surfaceContainerLow = tinted(PaperContainerLow, accent.lightPrimary, 0.02f),
-    surfaceContainer = tinted(PaperContainer, accent.lightPrimary, 0.03f),
-    surfaceContainerHigh = tinted(PaperHigh, accent.lightPrimary, 0.04f),
-    surfaceContainerHighest = tinted(PaperHighest, accent.lightPrimary, 0.045f)
-)
+fun computeHighlightColor(base: Color, amount: Float = 0.20f): Color =
+    lerp(base, Color.White, amount)
 
-private val ResonanceShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
-)
+private fun buildRColors(accent: AccentOption, darkTheme: Boolean): RColorPalette =
+    if (darkTheme) {
+        RColorPalette(
+            dark = true,
+            accent = accent.primary,
+            accentLip = Color.Transparent,
+            accentHighlight = computeHighlightColor(accent.primary, 0.22f),
+            onAccent = accent.onPrimary,
+            accentContainer = accent.container,
+            onAccentContainer = accent.soft,
+            canvas = tinted(Ink, accent.primary, 0.008f),
+            surface = tinted(SurfaceLow, accent.primary, 0.012f),
+            surfaceRaised = tinted(SurfaceContainer, accent.primary, 0.016f),
+            surfaceHigh = tinted(SurfaceHigh, accent.primary, 0.022f),
+            surfaceHighest = tinted(SurfaceHighest, accent.primary, 0.028f),
+            cardLip = Color.Transparent,
+            ink = Mist,
+            inkSecondary = MistDim,
+            inkMuted = Muted,
+            hairline = Color.White.copy(alpha = 0.06f),
+            hairlineStrong = Color.White.copy(alpha = 0.12f),
+            imageRim = Color.Transparent,
+            amber = Amber,
+            amberLip = Color.Transparent,
+            infoBlue = InfoBlue,
+            infoBlueLip = Color.Transparent,
+            danger = ErrorRed,
+            dangerLip = Color.Transparent,
+            onDanger = OnErrorRed,
+            dangerContainer = ErrorContainer,
+            onDangerContainer = Color(0xFFFCA5A5),
+            skeletonBase = Color.White.copy(alpha = 0.055f),
+            skeletonHighlight = Color.White.copy(alpha = 0.13f),
+            scrim = Color.Black.copy(alpha = 0.60f)
+        )
+    } else {
+        RColorPalette(
+            dark = false,
+            accent = accent.lightPrimary,
+            accentLip = Color.Transparent,
+            accentHighlight = computeHighlightColor(accent.lightPrimary, 0.22f),
+            onAccent = Color.White,
+            accentContainer = accent.lightContainer,
+            onAccentContainer = accent.lightSoft,
+            canvas = Paper,
+            surface = PaperLowest,
+            surfaceRaised = PaperContainerLow,
+            surfaceHigh = PaperContainer,
+            surfaceHighest = PaperHighest,
+            cardLip = Color.Transparent,
+            ink = LightInk,
+            inkSecondary = LightSecondary,
+            inkMuted = LightMuted,
+            hairline = Color.Black.copy(alpha = 0.055f),
+            hairlineStrong = Color.Black.copy(alpha = 0.10f),
+            imageRim = Color.Transparent,
+            amber = LightAmber,
+            amberLip = Color.Transparent,
+            infoBlue = LightInfoBlue,
+            infoBlueLip = Color.Transparent,
+            danger = LightErrorRed,
+            dangerLip = Color.Transparent,
+            onDanger = LightOnErrorRed,
+            dangerContainer = LightErrorContainer,
+            onDangerContainer = LightOnErrorContainer,
+            skeletonBase = Color.Black.copy(alpha = 0.05f),
+            skeletonHighlight = Color.Black.copy(alpha = 0.11f),
+            scrim = Color.Black.copy(alpha = 0.36f)
+        )
+    }
+
+@Composable
+fun imageOutlineColor(): Color = Color.Transparent
+
+@Composable
+fun cardRimColor(): Color = Color.Transparent
+
+@Composable
+fun dividerHairlineColor(): Color = RTheme.colors.hairline
 
 @Composable
 fun ResonanceTheme(
@@ -125,15 +178,13 @@ fun ResonanceTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val colors = remember(accent, darkTheme) {
-        if (darkTheme) resonanceDarkColors(accent) else resonanceLightColors(accent)
-    }
-    CompositionLocalProvider(LocalResonanceDarkTheme provides darkTheme) {
-        MaterialTheme(
-            colorScheme = colors,
-            typography = ResonanceTypography,
-            shapes = ResonanceShapes,
-            content = content
-        )
-    }
+    val rColors = remember(accent, darkTheme) { buildRColors(accent, darkTheme) }
+    CompositionLocalProvider(
+        LocalResonanceDarkTheme provides darkTheme,
+        LocalRColors provides rColors,
+        LocalRType provides ResonanceTypeScale,
+        LocalRContentColor provides rColors.ink,
+        LocalRTextStyle provides ResonanceTypeScale.bodyMedium,
+        content = content
+    )
 }

@@ -9,9 +9,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,15 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,10 +54,16 @@ import app.resonance.data.songdetails.StreamingLink
 import app.resonance.data.songdetails.StreamingLinkBuilder
 import app.resonance.data.songdetails.StreamingService
 import app.resonance.data.songdetails.toSongSeed
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RModalSheet
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.rPressable
+import app.resonance.ui.theme.RTheme
 
 private val SheetEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongDetailsSheet(
     seed: SongSeed,
@@ -80,7 +72,6 @@ fun SongDetailsSheet(
     onOpenArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val enrichedSeed = remember(seed.cacheKey) { enrichSeedFromRecommendations(seed, store) }
     val repository = remember(context) {
         SongDetailsRepository.shared(context) { store.fetchSongDetailsOnline() }
@@ -130,22 +121,15 @@ fun SongDetailsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .navigationBarsPadding(),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header: cover art, title, artist, album/match metadata
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -154,23 +138,23 @@ fun SongDetailsSheet(
                     model = details.coverUrl,
                     contentDescription = "Cover art for ${details.title}",
                     modifier = Modifier.size(88.dp),
-                    cornerRadius = 12.dp
+                    cornerRadius = 14.dp
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
+                    RText(
                         text = details.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = RTheme.type.headlineSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    RText(
                         text = details.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodyMedium,
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -179,10 +163,10 @@ fun SongDetailsSheet(
                         seed.matchScore?.let { "${formatScore(it)} match" }
                     ).joinToString(" · ")
                     if (metaLine.isNotBlank()) {
-                        Text(
+                        RText(
                             text = metaLine,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = RTheme.colors.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -197,10 +181,9 @@ fun SongDetailsSheet(
                 )
             }
 
-            // Info cards: Released & Genre
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 InfoMetricCard(
                     label = "Released",
@@ -216,7 +199,6 @@ fun SongDetailsSheet(
                 )
             }
 
-            // Artist info card with expandable summary
             ArtistInfoCard(
                 artistNames = ArtistCredits.names(details.artist),
                 summary = details.artistSummary,
@@ -226,27 +208,26 @@ fun SongDetailsSheet(
                 onOpenArtist = { name -> onOpenArtist(name) }
             )
 
-            // Listen row
             if (links.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        RText(
                             text = "Listen",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = RTheme.type.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(
+                        RText(
                             text = if (details.exactLinks.isNotEmpty()) "Opens in app or web" else "Search links",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = RTheme.type.bodySmall,
+                            color = RTheme.colors.inkMuted
                         )
                     }
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         contentPadding = PaddingValues(vertical = 2.dp)
                     ) {
                         items(links, key = { it.service.key }) { link ->
@@ -273,29 +254,26 @@ private fun InfoMetricCard(
     loading: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    RSurface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = RTheme.colors.surfaceRaised,
+        border = BorderStroke(1.dp, RTheme.colors.hairline)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            RText(label, style = RTheme.type.labelSmall, color = RTheme.colors.inkMuted)
             if (loading) {
-                SkeletonBar(widthFraction = 0.65f, heightDp = 18)
+                SkeletonLine(widthFraction = 0.65f, height = 16.dp)
             } else {
-                Text(
+                RText(
                     text = value?.takeIf { it.isNotBlank() } ?: "Unavailable",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (value.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.onSurface,
+                    style = RTheme.type.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = if (value.isNullOrBlank()) RTheme.colors.inkMuted else RTheme.colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -315,16 +293,18 @@ private fun ArtistInfoCard(
 ) {
     var hasOverflow by remember(summary) { mutableStateOf(false) }
 
-    Surface(
+    RSurface(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(durationMillis = 220, easing = SheetEaseOut)),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(20.dp),
+        color = RTheme.colors.surfaceRaised,
+        border = BorderStroke(1.dp, RTheme.colors.hairline)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -332,36 +312,36 @@ private fun ArtistInfoCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    RText(
                         text = if (artistNames.size > 1) "Artists" else "Artist",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = RTheme.type.labelSmall,
+                        color = RTheme.colors.inkMuted
                     )
                     if (artistNames.isEmpty()) {
-                        Text(
+                        RText(
                             text = "Unknown artist",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = RTheme.type.titleSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 if (hasOverflow || expanded) {
-                    TextButton(
+                    RGhostButton(
                         onClick = onToggleExpand,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Text(if (expanded) "Less" else "More")
+                        RText(if (expanded) "Less" else "More", style = RTheme.type.labelMedium)
                         Spacer(Modifier.width(4.dp))
-                        Icon(
+                        RIcon(
                             imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                             contentDescription = null,
+                            tint = RTheme.colors.accent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
-            // One row per credited artist so a duet or multi-artist record never forces a guess.
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 artistNames.forEach { name ->
                     ArtistCreditRow(name = name, onClick = { onOpenArtist(name) })
@@ -369,21 +349,21 @@ private fun ArtistInfoCard(
             }
             when {
                 loading -> {
-                    SkeletonBar(widthFraction = 0.92f, heightDp = 14)
-                    SkeletonBar(widthFraction = 0.68f, heightDp = 14)
+                    SkeletonLine(widthFraction = 0.92f, height = 13.dp)
+                    SkeletonLine(widthFraction = 0.68f, height = 13.dp)
                 }
                 summary.isNullOrBlank() -> {
-                    Text(
+                    RText(
                         text = "No artist notes available for this recording.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = RTheme.type.bodySmall,
+                        color = RTheme.colors.inkMuted
                     )
                 }
                 else -> {
-                    Text(
+                    RText(
                         text = summary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodyMedium,
+                        color = RTheme.colors.inkMuted,
                         maxLines = if (expanded) 10 else 2,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { result ->
@@ -402,27 +382,23 @@ private fun ArtistCreditRow(name: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .rPressable(interaction, pressedScale = 0.985f, onClick = onClick)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = onClick
-            )
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
+        RText(
             text = name,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            style = RTheme.type.titleSmall,
+            color = RTheme.colors.accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Icon(
+        RIcon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = "Open $name artist page",
-            tint = MaterialTheme.colorScheme.primary,
+            tint = RTheme.colors.accent,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -436,14 +412,9 @@ private fun StreamingServiceChip(
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(44.dp)
-            .pressFeedback(interaction, pressedScale = 0.90f, hoverScale = 1.04f)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = onClick
-            ),
+            .size(48.dp)
+            .rPressable(interaction, pressedScale = 0.90f, onClick = onClick)
+            .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
         StreamingServiceIcon(
@@ -456,17 +427,6 @@ private fun StreamingServiceChip(
             modifier = Modifier.size(36.dp)
         )
     }
-}
-
-@Composable
-private fun SkeletonBar(widthFraction: Float, heightDp: Int) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth(widthFraction)
-            .height(heightDp.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-    )
 }
 
 fun detectInstalledStreamingServices(packageManager: PackageManager): Set<StreamingService> {

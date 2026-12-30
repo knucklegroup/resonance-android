@@ -3,6 +3,7 @@ package app.resonance.ui.screens
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,27 +52,7 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,21 +88,38 @@ import app.resonance.ui.components.DestinationTitle
 import app.resonance.ui.components.DetailRow
 import app.resonance.ui.components.ResonanceCard
 import app.resonance.ui.components.SectionHeader
+import app.resonance.ui.components.ShimmerRefreshBar
 import app.resonance.ui.components.StatCell
 import app.resonance.ui.components.StatusPill
 import app.resonance.ui.components.StreamingServiceIcon
 import app.resonance.ui.components.detectInstalledStreamingServices
 import app.resonance.ui.components.formatCount
 import app.resonance.ui.components.memberSince
+import app.resonance.ui.kit.RButton
+import app.resonance.ui.kit.RCheckbox
+import app.resonance.ui.kit.RDialog
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RIconButton
+import app.resonance.ui.kit.RModalSheet
+import app.resonance.ui.kit.RProgressBar
+import app.resonance.ui.kit.RPullToRefresh
+import app.resonance.ui.kit.RSegmentedControl
+import app.resonance.ui.kit.RSlider
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RSwitch
+import app.resonance.ui.kit.RText
+import app.resonance.ui.kit.RTextField
 import app.resonance.ui.theme.AccentOption
 import app.resonance.ui.theme.Amber
 import app.resonance.ui.theme.DockStyle
 import app.resonance.ui.theme.LocalResonanceDarkTheme
+import app.resonance.ui.theme.RTheme
 import app.resonance.ui.theme.ThemeMode
 import java.net.URLEncoder
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     store: SecureStore,
@@ -230,7 +228,7 @@ fun ProfileScreen(
         serverHost
     }
 
-    PullToRefreshBox(
+    RPullToRefresh(
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
@@ -258,8 +256,8 @@ fun ProfileScreen(
                     },
                     trailing = onBack?.let { backAction ->
                         {
-                            IconButton(onClick = backAction) {
-                                Icon(
+                            RIconButton(onClick = backAction) {
+                                RIcon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Back to profile"
                                 )
@@ -271,11 +269,7 @@ fun ProfileScreen(
 
             if (profileLoading && profile != null) {
                 item {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.outlineVariant
-                    )
+                    ShimmerRefreshBar()
                 }
             }
 
@@ -382,28 +376,29 @@ fun ProfileScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
+                                RText(
                                     "Scrobble after",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = RTheme.type.titleSmall,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text(
+                                RText(
                                     "$scrobbleThresholdPercent%",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    style = RTheme.type.titleSmall,
+                                    color = RTheme.colors.accent
                                 )
                             }
-                            Text(
+                            RText(
                                 "Percent of track played. Tracks with unknown duration use 4 minutes.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = RTheme.type.bodySmall,
+                                color = RTheme.colors.inkMuted
                             )
-                            Slider(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                            RSlider(
+                                modifier = Modifier.padding(horizontal = 4.dp),
                                 value = scrobbleThresholdPercent.toFloat(),
-                                onValueChange = { scrobbleThresholdPercent = it.roundToInt() },
+                                onValueChange = {
+                                    scrobbleThresholdPercent = ((it / 5f).roundToInt() * 5).coerceIn(10, 100)
+                                },
                                 valueRange = 10f..100f,
-                                steps = 17,
                                 onValueChangeFinished = {
                                     store.setScrobbleThresholdPercent(scrobbleThresholdPercent)
                                 }
@@ -435,7 +430,7 @@ fun ProfileScreen(
                                 1 -> "1 listen waiting to upload"
                                 else -> "$pendingCount listens waiting to upload"
                             },
-                            tint = if (pendingCount == 0) MaterialTheme.colorScheme.primary else Amber
+                            tint = if (pendingCount == 0) RTheme.colors.accent else Amber
                         )
                     }
                 }
@@ -491,7 +486,7 @@ fun ProfileScreen(
                             icon = Icons.AutoMirrored.Rounded.Logout,
                             title = "Sign out",
                             subtitle = "Remove this session from the device",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = RTheme.colors.danger,
                             onClick = { showLogoutConfirm = true }
                         )
                     }
@@ -526,10 +521,10 @@ fun ProfileScreen(
                                 DetailRow(label, visibilityLabel(value))
                                 if (index < privacyRows.lastIndex) IndentedDivider()
                             }
-                            Text(
+                            RText(
                                 "Manage visibility from your profile settings on $serverHost.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = RTheme.type.bodySmall,
+                                color = RTheme.colors.inkMuted,
                                 modifier = Modifier.padding(horizontal = 2.dp, vertical = 10.dp)
                             )
                         }
@@ -579,28 +574,19 @@ fun ProfileScreen(
     }
 
     if (showLogoutConfirm) {
-        AlertDialog(
+        RDialog(
             onDismissRequest = { showLogoutConfirm = false },
-            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Sign out?") },
-            text = {
-                Text(
-                    "Your encrypted session will be removed from this device. Listens already detected stay in the upload queue for this account.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            title = "Sign out?",
+            text = "Your encrypted session will be removed from this device. Listens already detected stay in the upload queue for this account.",
+            confirmLabel = "Sign out",
+            confirmContainerColor = RTheme.colors.danger,
+            confirmContentColor = RTheme.colors.onDanger,
+            onConfirm = {
+                showLogoutConfirm = false
+                onLogout()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showLogoutConfirm = false
-                    onLogout()
-                }) {
-                    Text("Sign out", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) { Text("Cancel") }
-            }
+            dismissLabel = "Cancel",
+            onDismiss = { showLogoutConfirm = false }
         )
     }
 
@@ -621,8 +607,8 @@ fun ProfileScreen(
 @Composable
 private fun ConnectHero(onRequestLogin: () -> Unit, onCreateAccount: () -> Unit) {
     ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+        color = RTheme.colors.surfaceRaised,
+        borderColor = RTheme.colors.accent.copy(alpha = 0.28f),
         contentPadding = PaddingValues(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -630,25 +616,25 @@ private fun ConnectHero(onRequestLogin: () -> Unit, onCreateAccount: () -> Unit)
             Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                .background(RTheme.colors.accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            BrandMark(size = 38.dp, tint = MaterialTheme.colorScheme.primary)
+            BrandMark(size = 38.dp, tint = RTheme.colors.accent)
         }
-        Text("Bring your listening home.", style = MaterialTheme.typography.headlineMedium)
-        Text(
+        RText("Bring your listening home.", style = RTheme.type.headlineMedium)
+        RText(
             "Sign in to keep a permanent, private record of what you play. Resonance will detect listens from your music apps and sync them automatically.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = RTheme.type.bodyMedium,
+            color = RTheme.colors.inkMuted
         )
-        Button(onClick = onRequestLogin, modifier = Modifier.fillMaxWidth()) {
-            Text("Connect account", modifier = Modifier.padding(vertical = 3.dp))
+        RButton(onClick = onRequestLogin, modifier = Modifier.fillMaxWidth()) {
+            RText("Connect account", modifier = Modifier.padding(vertical = 2.dp))
         }
-        TextButton(
+        RGhostButton(
             onClick = onCreateAccount,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
-            Text("Create an account")
+            RText("Create an account")
         }
     }
 }
@@ -664,7 +650,7 @@ private fun IdentityCard(
 ) {
     val member = memberSince(profile?.createdAt)?.removePrefix("Member since ")
     ResonanceCard(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = RTheme.colors.surfaceRaised,
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -676,16 +662,16 @@ private fun IdentityCard(
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
+                RText(
                     text = displayName ?: username,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = RTheme.type.headlineMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = "@$username",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodyMedium,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -697,6 +683,7 @@ private fun IdentityCard(
                     if (profile?.isAdmin == true) {
                         StatusPill(
                             text = "Admin",
+                            icon = Icons.Rounded.Shield,
                             tint = Amber,
                             container = Amber.copy(alpha = 0.12f)
                         )
@@ -704,7 +691,7 @@ private fun IdentityCard(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             StatCell(
                 value = profile?.scrobbleCount?.let(::formatCount) ?: "—",
@@ -716,7 +703,7 @@ private fun IdentityCard(
                 value = if (pendingCount == 0) "0" else pendingCount.toString(),
                 label = "Pending",
                 modifier = Modifier.weight(1f),
-                valueColor = if (pendingCount == 0) MaterialTheme.colorScheme.onBackground
+                valueColor = if (pendingCount == 0) RTheme.colors.ink
                 else Amber
             )
             ProfileDivider()
@@ -727,17 +714,17 @@ private fun IdentityCard(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            RText(
                 "Profile, history and now playing visibility are managed on the web.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onOpenProfile) {
-                Icon(
+            RIconButton(onClick = onOpenProfile) {
+                RIcon(
                     Icons.Rounded.OpenInBrowser,
                     contentDescription = "View profile on the web",
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = RTheme.colors.accent
                 )
             }
         }
@@ -763,7 +750,7 @@ private fun AboutCard(
             IndentedDivider()
             DetailRow("API", serverHost)
             IndentedDivider()
-            DetailRow("Typeface", "Maven Pro · SIL OFL")
+            DetailRow("Typeface", "Geist Sans")
             IndentedDivider()
             DetailRow("Licence", "AGPL-3.0-only")
             IndentedDivider()
@@ -791,14 +778,21 @@ private fun AboutCard(
             val apkUrl = availableUpdate?.apkUrl
             if (apkUrl != null) {
                 if (downloadProgress >= 0) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    RProgressBar(
+                        progress = downloadProgress / 100f,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    )
                 }
                 if (downloadError != null) {
-                    Text(text = downloadError!!, style = MaterialTheme.typography.bodySmall)
+                    RText(
+                        text = downloadError!!,
+                        style = RTheme.type.bodySmall,
+                        color = RTheme.colors.danger
+                    )
                 }
-                Button(
+                RButton(
                     onClick = {
-                        if (downloadProgress >= 0) return@Button
+                        if (downloadProgress >= 0) return@RButton
                         downloadError = null
                         downloadProgress = 0
                         scope.launch {
@@ -818,9 +812,9 @@ private fun AboutCard(
                         }
                     },
                     enabled = downloadProgress < 0,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
                 ) {
-                    Text(if (downloadProgress >= 0) "Downloading… $downloadProgress%" else "Download & install")
+                    RText(if (downloadProgress >= 0) "Downloading… $downloadProgress%" else "Download & install")
                 }
             }
         }
@@ -850,45 +844,23 @@ private fun AppearanceCard(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Icons.Rounded.BrightnessAuto, MaterialTheme.colorScheme.primary)
+            IconBadge(Icons.Rounded.BrightnessAuto, RTheme.colors.accent)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Theme", style = MaterialTheme.typography.titleSmall)
-                Text(
+                RText("Theme", style = RTheme.type.titleSmall)
+                RText(
                     mode.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            ThemeMode.all.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = option.key == mode.key,
-                    onClick = { onThemeModeChange(option.key) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = ThemeMode.all.size
-                    ),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        activeContentColor = MaterialTheme.colorScheme.primary,
-                        activeBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    label = {
-                        Text(
-                            option.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RSegmentedControl(
+            options = ThemeMode.all.map { it.key to it.label },
+            selected = mode.key,
+            onSelect = onThemeModeChange
+        )
+        RHairline(color = RTheme.colors.hairline)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -897,14 +869,14 @@ private fun AppearanceCard(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconBadge(Icons.Rounded.Palette, MaterialTheme.colorScheme.primary)
+            IconBadge(Icons.Rounded.Palette, RTheme.colors.accent)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Accent colour", style = MaterialTheme.typography.titleSmall)
-                Text(
+                RText("Accent colour", style = RTheme.type.titleSmall)
+                RText(
                     "${accent.label} · buttons, charts and highlights",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -913,17 +885,17 @@ private fun AppearanceCard(
                 Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(RTheme.colors.accent)
             )
             Spacer(Modifier.width(4.dp))
-            Icon(
+            RIcon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = RTheme.colors.inkMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RHairline(color = RTheme.colors.hairline)
         SwitchRow(
             icon = Icons.Rounded.Navigation,
             title = "Floating dock",
@@ -931,47 +903,25 @@ private fun AppearanceCard(
             checked = floatingNavigationBarEnabled,
             onCheckedChange = onFloatingNavigationBarChange
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RHairline(color = RTheme.colors.hairline)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Icons.Rounded.BlurOn, MaterialTheme.colorScheme.primary)
+            IconBadge(Icons.Rounded.BlurOn, RTheme.colors.accent)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Dock material", style = MaterialTheme.typography.titleSmall)
-                Text(
+                RText("Dock material", style = RTheme.type.titleSmall)
+                RText(
                     dockStyle.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            DockStyle.entries.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = option.key == dockStyle.key,
-                    onClick = { onDockStyleChange(option.key) },
-                    enabled = floatingNavigationBarEnabled,
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = DockStyle.entries.size
-                    ),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        activeContentColor = MaterialTheme.colorScheme.primary,
-                        activeBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    label = {
-                        Text(
-                            option.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
+        RSegmentedControl(
+            options = DockStyle.entries.map { it.key to it.label },
+            selected = dockStyle.key,
+            onSelect = onDockStyleChange,
+            enabled = floatingNavigationBarEnabled
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -979,19 +929,19 @@ private fun AppearanceCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                RText(
                     "Blur radius",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = RTheme.type.titleSmall,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
+                RText(
                     "$floatingNavigationBarBlurRadiusDp dp",
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary
+                    style = RTheme.type.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.accent
                 )
             }
-            Slider(
-                modifier = Modifier.padding(horizontal = 12.dp),
+            RSlider(
+                modifier = Modifier.padding(horizontal = 4.dp),
                 value = floatingNavigationBarBlurRadiusDp.toFloat(),
                 onValueChange = { onFloatingNavigationBarBlurRadiusChange(it.roundToInt()) },
                 valueRange = 8f..48f,
@@ -1004,33 +954,25 @@ private fun AppearanceCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccentSheet(
     selected: AccentOption,
     onSelect: (AccentOption) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
-                .navigationBarsPadding(),
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Text("Accent colour", style = MaterialTheme.typography.headlineMedium)
-            Text(
+            RText("Accent colour", style = RTheme.type.headlineMedium)
+            RText(
                 "Sixteen curated accents, used across buttons, charts, highlights and your shared stats card. Applied instantly.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
@@ -1048,7 +990,7 @@ private fun AccentSheet(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Done") }
+                RGhostButton(onClick = onDismiss) { RText("Done") }
             }
         }
     }
@@ -1072,52 +1014,45 @@ private fun ServerDialog(
         onSave(normalized)
     }
 
-    AlertDialog(
+    RDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Cloud, contentDescription = null) },
-        title = { Text("Resonance server") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Use the official service or point the app at your own Resonance instance. Changing servers signs you out.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
+        title = "Resonance server",
+        text = "Use the official service or point the app at your own Resonance instance. Changing servers signs you out.",
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RTextField(
                     value = value,
                     onValueChange = {
                         value = it
                         error = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Instance URL") },
-                    placeholder = { Text("https://resonance.example.com") },
-                    isError = error != null,
-                    supportingText = {
-                        if (error != null) {
-                            Text(error ?: "", color = MaterialTheme.colorScheme.error)
-                        }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium
+                    label = "Instance URL",
+                    placeholder = "https://resonance.example.com",
+                    singleLine = true
                 )
-                TextButton(
+                if (error != null) {
+                    RText(
+                        error.orEmpty(),
+                        style = RTheme.type.bodySmall,
+                        color = RTheme.colors.danger
+                    )
+                }
+                RGhostButton(
                     onClick = {
                         value = ResonanceServer.OFFICIAL
                         error = null
                     },
-                    contentPadding = PaddingValues(horizontal = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp)
                 ) {
-                    Text("Use official instance")
+                    RText("Use official instance")
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { save() }) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        confirmLabel = "Save",
+        onConfirm = { save() },
+        dismissLabel = "Cancel",
+        onDismiss = onDismiss
     )
 }
 
@@ -1134,13 +1069,7 @@ private fun AccentSwatch(option: AccentOption, selected: Boolean, onClick: () ->
             .clip(shape)
             .background(
                 if (selected) selectedBackground
-                else MaterialTheme.colorScheme.surfaceContainerLow
-            )
-            .border(
-                width = 1.dp,
-                color = if (selected) dot.copy(alpha = 0.7f)
-                else MaterialTheme.colorScheme.outlineVariant,
-                shape = shape
+                else RTheme.colors.surfaceHigh
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 11.dp),
@@ -1155,7 +1084,7 @@ private fun AccentSwatch(option: AccentOption, selected: Boolean, onClick: () ->
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
-                Icon(
+                RIcon(
                     Icons.Rounded.Check,
                     contentDescription = "Selected",
                     tint = if (dark) option.onPrimary else Color.White,
@@ -1163,10 +1092,10 @@ private fun AccentSwatch(option: AccentOption, selected: Boolean, onClick: () ->
                 )
             }
         }
-        Text(
+        RText(
             text = option.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) selectedText else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = RTheme.type.labelMedium,
+            color = if (selected) selectedText else RTheme.colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1191,7 +1120,7 @@ private fun DetectionSettingsRows(
             !listenerConnected -> "Access granted · listener disconnected"
             else -> "Connected · listening for playback"
         },
-        tint = if (detectionEnabled && listenerConnected) MaterialTheme.colorScheme.primary else Amber,
+        tint = if (detectionEnabled && listenerConnected) RTheme.colors.accent else Amber,
         trailing = when {
             !detectionEnabled -> "Enable"
             !listenerConnected -> "Reconnect"
@@ -1208,7 +1137,7 @@ private fun DetectionSettingsRows(
         } else {
             "Optimized · may pause detection in background"
         },
-        tint = if (batteryOptimizationExempt) MaterialTheme.colorScheme.primary else Amber,
+        tint = if (batteryOptimizationExempt) RTheme.colors.accent else Amber,
         trailing = if (batteryOptimizationExempt) "Allowed" else "Allow",
         onClick = onRequestBatteryOptimizationExemption
     )
@@ -1230,7 +1159,7 @@ private fun SettingRow(
     title: String,
     subtitle: String? = null,
     trailing: String? = null,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = RTheme.colors.accent,
     onClick: (() -> Unit)? = null
 ) {
     Row(
@@ -1244,12 +1173,12 @@ private fun SettingRow(
         IconBadge(icon, tint)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            RText(title, style = RTheme.type.titleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
             if (!subtitle.isNullOrBlank()) {
-                Text(
+                RText(
                     subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1257,18 +1186,18 @@ private fun SettingRow(
         }
         if (!trailing.isNullOrBlank()) {
             Spacer(Modifier.width(8.dp))
-            Text(
+            RText(
                 trailing,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.labelMedium,
+                color = RTheme.colors.inkMuted
             )
         }
         if (onClick != null) {
             Spacer(Modifier.width(2.dp))
-            Icon(
+            RIcon(
                 Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = RTheme.colors.inkMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1313,20 +1242,20 @@ private fun SwitchRow(
             .padding(horizontal = 6.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconBadge(icon, MaterialTheme.colorScheme.primary)
+        IconBadge(icon, RTheme.colors.accent)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
+            RText(title, style = RTheme.type.titleSmall)
+            RText(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.width(8.dp))
-        Switch(
+        RSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled
@@ -1337,21 +1266,21 @@ private fun SwitchRow(
 @Composable
 private fun IconBadge(icon: ImageVector, tint: Color) {
     Box(
-        Modifier
-            .size(36.dp)
+        modifier = Modifier
+            .size(38.dp)
             .clip(RoundedCornerShape(11.dp))
-            .background(tint.copy(alpha = 0.11f)),
+            .background(tint.copy(alpha = if (RTheme.dark) 0.15f else 0.11f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        RIcon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
     }
 }
 
 @Composable
 private fun IndentedDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 52.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    RHairline(
+        modifier = Modifier.padding(start = 56.dp),
+        color = app.resonance.ui.theme.dividerHairlineColor()
     )
 }
 
@@ -1360,13 +1289,12 @@ private fun ProfileDivider() {
     Box(
         Modifier
             .padding(horizontal = 10.dp)
-            .width(1.dp)
-            .height(30.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
+            .width(0.75.dp)
+            .height(28.dp)
+            .background(RTheme.colors.hairline)
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MediaAppsSheet(
     apps: List<Pair<String, String>>,
@@ -1375,54 +1303,48 @@ private fun MediaAppsSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val allSelected = apps.isNotEmpty() && selected.containsAll(apps.map { it.first })
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .navigationBarsPadding(),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Scrobble from apps", style = MaterialTheme.typography.headlineMedium)
-            Text(
+            RText("Scrobble from apps", style = RTheme.type.headlineMedium)
+            RText(
                 "Only apps that advertise audio/video playback or a media session are listed. Unselected apps are ignored.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
             if (apps.isEmpty()) {
-                Text(
+                RText(
                     "No media apps were found on this device yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodyMedium,
+                    color = RTheme.colors.inkMuted,
                     modifier = Modifier.padding(vertical = 20.dp)
                 )
             } else {
+                val toggleAll = {
+                    onSelectedChange(if (allSelected) emptySet() else apps.map { it.first }.toSet())
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            onSelectedChange(if (allSelected) emptySet() else apps.map { it.first }.toSet())
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .clickable(onClick = toggleAll)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    RText(
                         "Select all",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = RTheme.type.titleSmall,
                         modifier = Modifier.weight(1f)
                     )
-                    Checkbox(checked = allSelected, onCheckedChange = null)
+                    RCheckbox(checked = allSelected, onCheckedChange = { toggleAll() })
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RHairline(color = RTheme.colors.hairline)
                 LazyColumn(Modifier.heightIn(max = 390.dp)) {
                     items(apps, key = { it.first }) { (packageName, label) ->
                         Row(
@@ -1435,17 +1357,17 @@ private fun MediaAppsSheet(
                                         else selected + packageName
                                     )
                                 }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
+                            RText(
                                 label,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = RTheme.type.bodyLarge,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Checkbox(
+                            RCheckbox(
                                 checked = packageName in selected,
                                 onCheckedChange = { checked ->
                                     onSelectedChange(
@@ -1460,16 +1382,24 @@ private fun MediaAppsSheet(
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(onClick = onSave, enabled = apps.isNotEmpty()) { Text("Save") }
+                RGhostButton(onClick = onDismiss, contentColor = RTheme.colors.inkMuted) {
+                    RText("Cancel")
+                }
+                RButton(
+                    onClick = onSave,
+                    enabled = apps.isNotEmpty(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    RText("Save")
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PreferredStreamingServiceSheet(
     selectedKey: String?,
@@ -1477,27 +1407,20 @@ private fun PreferredStreamingServiceSheet(
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val autoDefault = StreamingLinkBuilder.defaultPreferredService(installed)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp)
-                .navigationBarsPadding(),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Preferred streaming app", style = MaterialTheme.typography.headlineMedium)
-            Text(
+            RText("Preferred streaming app", style = RTheme.type.headlineMedium)
+            RText(
                 "Shown first in the Listen row when viewing song details.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodyMedium,
+                color = RTheme.colors.inkMuted
             )
             LazyColumn(Modifier.heightIn(max = 390.dp)) {
                 item(key = "auto") {
@@ -1508,7 +1431,7 @@ private fun PreferredStreamingServiceSheet(
                         selected = selectedKey == null,
                         onClick = { onSelect(null) }
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    RHairline(color = RTheme.colors.hairline)
                 }
                 items(StreamingService.entries, key = { it.key }) { service ->
                     StreamingChoiceRow(
@@ -1521,7 +1444,7 @@ private fun PreferredStreamingServiceSheet(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Close") }
+                RGhostButton(onClick = onDismiss) { RText("Close") }
             }
         }
     }
@@ -1553,31 +1476,31 @@ private fun StreamingChoiceRow(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(RTheme.colors.surfaceHigh),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                RIcon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = RTheme.colors.accent,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
+            RText(title, style = RTheme.type.bodyLarge)
+            RText(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
         }
         if (selected) {
-            Icon(
+            RIcon(
                 Icons.Rounded.Check,
                 contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary
+                tint = RTheme.colors.accent
             )
         }
     }

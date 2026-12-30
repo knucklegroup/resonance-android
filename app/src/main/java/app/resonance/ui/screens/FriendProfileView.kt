@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,22 +55,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -81,10 +67,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,11 +99,21 @@ import app.resonance.ui.components.formatListenTime
 import app.resonance.ui.components.memberSince
 import app.resonance.ui.components.pressFeedback
 import app.resonance.ui.components.pressTint
+import app.resonance.ui.kit.RButton
+import app.resonance.ui.kit.RHairline
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RLoadingDots
+import app.resonance.ui.kit.RModalSheet
+import app.resonance.ui.kit.ROutlineButton
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RSwitch
+import app.resonance.ui.kit.RText
 import app.resonance.ui.theme.LocalResonanceDarkTheme
+import app.resonance.ui.theme.RTheme
 import org.json.JSONObject
 import java.util.Locale
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FriendProfileView(
     profile: ResonanceApi.Profile?,
@@ -321,7 +320,11 @@ fun FriendProfileView(
                     onBack = onBack,
                     onRefresh = onRefresh,
                     onOpenSettings = onOpenSettings,
-                    onFollowToggle = onFollowToggle
+                    onFollowToggle = onFollowToggle,
+                    scrollOffsetProvider = {
+                        if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset
+                        else Int.MAX_VALUE
+                    }
                 )
             }
 
@@ -375,7 +378,7 @@ fun FriendProfileView(
                     onSelect = onMainTabChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(RTheme.colors.canvas)
                         .padding(top = 8.dp + tabsTopInset)
                 )
             }
@@ -438,12 +441,7 @@ fun FriendProfileView(
                         ) {
                             when {
                                 recap == null && loading -> {
-                                    Text(
-                                        text = "Loading stats…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
+                                    app.resonance.ui.components.FriendStatsSkeleton()
                                 }
                                 recap == null -> {
                                     EmptyState(
@@ -454,11 +452,7 @@ fun FriendProfileView(
                                 }
                                 statsView == FriendStatsView.OVERALL -> {
                                     if (compareWithMe && selfRecapLoading && selfRecap == null) {
-                                        LinearProgressIndicator(
-                                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            trackColor = MaterialTheme.colorScheme.outlineVariant
-                                        )
+                                        app.resonance.ui.components.ShimmerRefreshBar()
                                     }
                                     FriendRadarChart(
                                         friendLabel = friendLabel,
@@ -470,11 +464,7 @@ fun FriendProfileView(
                                 }
                                 else -> {
                                     if (tagsLoading || (compareWithMe && selfRecapLoading && selfRecap == null)) {
-                                        LinearProgressIndicator(
-                                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            trackColor = MaterialTheme.colorScheme.outlineVariant
-                                        )
+                                        app.resonance.ui.components.ShimmerRefreshBar()
                                     }
                                     val friendCategories = when (statsView) {
                                         FriendStatsView.GENRE -> friendTags?.genres.orEmpty()
@@ -560,22 +550,22 @@ fun FriendProfileView(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Text(
+                                            RText(
                                                 text = "Recent Scrobbles",
-                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                style = RTheme.type.titleSmall.copy(
                                                     fontWeight = FontWeight.SemiBold
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = RTheme.colors.ink
                                             )
                                             val subtitle = profile.scrobbleCount?.let {
                                                 "${formatCount(it)} total plays by $friendLabel"
                                             } ?: "Latest listens by $friendLabel"
-                                            Text(
+                                            RText(
                                                 text = subtitle,
-                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                style = RTheme.type.bodySmall.copy(
                                                     fontFeatureSettings = "tnum"
                                                 ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = RTheme.colors.inkMuted,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -584,20 +574,15 @@ fun FriendProfileView(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
-                                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                                    .border(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                                        RoundedCornerShape(50)
-                                                    )
+                                                    .background(RTheme.colors.accentContainer)
                                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                                             ) {
-                                                Text(
+                                                RText(
                                                     text = "Live feed",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                    style = RTheme.type.labelSmall.copy(
                                                         fontWeight = FontWeight.SemiBold
                                                     ),
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = RTheme.colors.accent
                                                 )
                                             }
                                         }
@@ -620,12 +605,7 @@ fun FriendProfileView(
                             }
                             when {
                                 recentScrobblesLoading && recentScrobbles.isEmpty() -> item(key = "recent-loading") {
-                                    Text(
-                                        "Loading recent scrobbles…",
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    app.resonance.ui.components.FriendRecentSkeleton(count = 5)
                                 }
                                 recentScrobblesError != null && recentScrobbles.isEmpty() -> item(key = "recent-error") {
                                     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -766,13 +746,13 @@ fun FriendProfileView(
                         }
                     } else {
                         item(key = "common-summary-card") {
-                            Surface(
+                            RSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = RTheme.colors.surfaceRaised,
+                                border = BorderStroke(1.dp, RTheme.colors.hairline)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -788,46 +768,41 @@ fun FriendProfileView(
                                         val compatHeader = overlapSummary?.compatScore?.let {
                                             "$it COMPATIBILITY"
                                         } ?: "SHARED TASTE"
-                                        Text(
+                                        RText(
                                             text = compatHeader,
-                                            style = MaterialTheme.typography.labelSmall.copy(
+                                            style = RTheme.type.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 letterSpacing = 0.6.sp
                                             ),
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = RTheme.colors.accent
                                         )
-                                        Text(
+                                        RText(
                                             text = "${formatCount(sharedArtists.size.toLong())} Shared Artists",
-                                            style = MaterialTheme.typography.titleSmall.copy(
+                                            style = RTheme.type.titleSmall.copy(
                                                 fontWeight = FontWeight.SemiBold
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = RTheme.colors.ink
                                         )
-                                        Text(
+                                        RText(
                                             text = "Mutual favorites across your libraries",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = RTheme.type.bodySmall,
+                                            color = RTheme.colors.inkMuted
                                         )
                                     }
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                                RoundedCornerShape(14.dp)
-                                            ),
+                                            .background(RTheme.colors.accentContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
+                                        RText(
                                             text = formatCount(sharedArtists.size.toLong()),
-                                            style = MaterialTheme.typography.titleSmall.copy(
+                                            style = RTheme.type.titleSmall.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 fontFeatureSettings = "tnum"
                                             ),
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = RTheme.colors.accent
                                         )
                                     }
                                 }
@@ -914,7 +889,7 @@ private fun FriendHeaderTopBarOnly(
     onOpenSettings: (() -> Unit)?,
     loading: Boolean
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
+    val bgColor = RTheme.colors.canvas
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -922,7 +897,7 @@ private fun FriendHeaderTopBarOnly(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        RTheme.colors.accent.copy(alpha = 0.14f),
                         bgColor
                     )
                 )
@@ -964,12 +939,13 @@ private fun FriendDiscordHeader(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: (() -> Unit)?,
-    onFollowToggle: () -> Unit
+    onFollowToggle: () -> Unit,
+    scrollOffsetProvider: () -> Int = { 0 }
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val ringHighlight = MaterialTheme.colorScheme.onPrimaryContainer
-    val ringShade = MaterialTheme.colorScheme.primaryContainer
+    val bgColor = RTheme.colors.canvas
+    val primaryColor = RTheme.colors.accent
+    val ringHighlight = RTheme.colors.onAccentContainer
+    val ringShade = RTheme.colors.accentContainer
     val member = memberSince(profile.createdAt)?.removePrefix("Member since ")
     val displayName = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.username
     val metaLine = buildList {
@@ -978,79 +954,98 @@ private fun FriendDiscordHeader(
     }.joinToString(" · ").ifBlank { "@${profile.username}" }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Sharp artwork, never blurred: the halftone veil below turns the
-            // cover into dots that dissolve into the page colour.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // Complete 1:1 square banner on phones; capped gracefully on tablets.
+            val bannerHeight = maxWidth.coerceAtMost(520.dp)
+            // Clipped square banner frame with scroll-driven parallax + 3D fold hinge.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ProfileBannerHeight)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .height(bannerHeight)
+                    .clipToBounds()
+                    .background(bgColor)
             ) {
-                if (!bannerArtwork.isNullOrBlank()) {
-                    ArtworkImage(
-                        model = bannerArtwork,
-                        contentDescription = bannerDescription,
-                        modifier = Modifier.fillMaxSize(),
-                        cornerRadius = 0.dp
-                    )
-                } else {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        MaterialTheme.colorScheme.surfaceContainer
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val h = size.height.coerceAtLeast(1f)
+                            val raw = scrollOffsetProvider().toFloat().coerceIn(0f, h * 1.2f)
+                            val progress = (raw / h).coerceIn(0f, 1f)
+                            translationY = raw * 0.42f
+                            rotationX = -progress * 26f
+                            val scale = 1f - progress * 0.08f
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            cameraDistance = 12f * density
+                        }
+                ) {
+                    if (!bannerArtwork.isNullOrBlank()) {
+                        ArtworkImage(
+                            model = bannerArtwork,
+                            contentDescription = bannerDescription,
+                            modifier = Modifier.fillMaxSize(),
+                            cornerRadius = 0.dp
+                        )
+                    } else {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            RTheme.colors.surfaceHigh,
+                                            RTheme.colors.surfaceRaised
+                                        )
                                     )
                                 )
-                            )
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(76.dp)
-                    )
+                        )
+                        RIcon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = RTheme.colors.inkMuted.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(92.dp)
+                        )
+                    }
                 }
+
+                // Dynamic dimming curtain as the banner folds back into the canvas.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val h = size.height.coerceAtLeast(1f)
+                            val progress = (scrollOffsetProvider().toFloat() / h).coerceIn(0f, 1f)
+                            alpha = progress * 0.72f
+                        }
+                        .background(bgColor)
+                )
 
                 // A quiet top scrim keeps the navigation controls legible while the
                 // cover stays sharp underneath.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(116.dp)
+                        .height(124.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.54f),
+                                    Color.Black.copy(alpha = 0.56f),
                                     Color.Transparent
                                 )
                             )
                         )
                 )
 
-                // Halftone replaces the old blur: dots grow into the page colour so
-                // the artwork settles into the profile instead of ending in a band.
+                // Silky vignette + subtle fluted-glass dissolve (zero dots).
                 HalftoneVeil(
                     color = bgColor,
                     modifier = Modifier.fillMaxSize(),
-                    startFraction = 0.28f,
-                    maxAlpha = 0.92f
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, bgColor)
-                            )
-                        )
+                    startFraction = 0.44f,
+                    maxAlpha = 1f
                 )
             }
 
@@ -1072,7 +1067,7 @@ private fun FriendDiscordHeader(
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
-                        top = ProfileBannerHeight - ProfileAvatarSize / 2
+                        top = bannerHeight - ProfileAvatarSize / 2
                     ),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1131,45 +1126,48 @@ private fun FriendDiscordHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                RText(
                     text = displayName,
-                    style = MaterialTheme.typography.headlineSmall.copy(
+                    style = RTheme.type.headlineSmall.copy(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = RTheme.colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (profile.isAdmin) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                RoundedCornerShape(50)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .clip(CircleShape)
+                            .background(RTheme.colors.accentContainer)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
+                        RIcon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = RTheme.colors.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        RText(
                             text = "Admin",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold
+                            style = RTheme.type.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
                             ),
-                            color = MaterialTheme.colorScheme.primary
+                            color = RTheme.colors.accent
                         )
                     }
                 }
             }
         }
 
-        Text(
+        RText(
             text = metaLine,
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = RTheme.colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
@@ -1202,86 +1200,59 @@ private fun FollowButton(
     loading: Boolean,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val colors = MaterialTheme.colorScheme
-    val borderColor by animateColorAsState(
-        targetValue = if (hovered) colors.onBackground.copy(alpha = 0.58f) else colors.outline,
-        label = "follow-border"
-    )
-    val hoverContainer by animateColorAsState(
-        targetValue = if (hovered) colors.surfaceContainerHigh else Color.Transparent,
-        label = "follow-container"
-    )
+    val colors = RTheme.colors
     val modifier = Modifier
-        .height(44.dp)
-        .pressFeedback(interaction, pressedScale = 0.95f, hoverScale = 1.02f)
+        .height(48.dp)
         .animateContentSize()
 
     if (following) {
-        OutlinedButton(
+        ROutlineButton(
             onClick = onClick,
             enabled = !loading,
-            interactionSource = interaction,
             shape = CircleShape,
             modifier = modifier,
-            border = BorderStroke(1.dp, borderColor),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = hoverContainer,
-                contentColor = colors.onBackground
-            )
+            borderColor = colors.hairlineStrong,
+            contentColor = colors.ink,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
-                )
+                RLoadingDots(color = colors.ink, dotSize = 5.dp)
                 Spacer(Modifier.width(8.dp))
             } else {
-                Icon(
+                RIcon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            Text(
+            RText(
                 "Following",
-                style = MaterialTheme.typography.titleSmall.copy(
+                style = RTheme.type.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold
                 )
             )
         }
     } else {
-        Button(
+        RButton(
             onClick = onClick,
             enabled = !loading,
-            interactionSource = interaction,
+            loading = loading,
             shape = CircleShape,
             modifier = modifier,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary
-            )
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = colors.onPrimary
-                )
-                Spacer(Modifier.width(8.dp))
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
+            RIcon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            RText(
                 "Follow",
-                style = MaterialTheme.typography.titleSmall.copy(
+                style = RTheme.type.titleSmall.copy(
                     fontWeight = FontWeight.SemiBold
                 )
             )
@@ -1313,9 +1284,9 @@ private fun HeaderOverlayControls(
             )
             Spacer(Modifier.width(12.dp))
         }
-        Text(
+        RText(
             text = title,
-            style = MaterialTheme.typography.titleLarge.copy(
+            style = RTheme.type.titleLarge.copy(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Medium
             ),
@@ -1329,13 +1300,9 @@ private fun HeaderOverlayControls(
                 enabled = !loading
             ) {
                 if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
+                    RLoadingDots(color = Color.White, dotSize = 4.dp)
                 } else {
-                    Icon(
+                    RIcon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
                         tint = Color.White,
@@ -1362,7 +1329,7 @@ private fun HeaderIconButton(
     enabled: Boolean = true
 ) {
     HeaderIconButton(label = label, onClick = onClick, enabled = enabled) {
-        Icon(
+        RIcon(
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
@@ -1391,7 +1358,6 @@ private fun HeaderIconButton(
             .clip(CircleShape)
             .background(background)
             .pressTint(interaction, Color.White, maxAlpha = 0.14f)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1440,108 +1406,170 @@ private fun FriendTasteOverlapCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val cardColor = MaterialTheme.colorScheme.surfaceContainer
+    val cardColor = RTheme.colors.surface
     val dark = LocalResonanceDarkTheme.current
-    val ratingColor = summary?.let { compatibilityTint(it.rating, dark) }
-    Surface(
+    val ratingColor = summary?.let { compatibilityTint(it.rating, dark) } ?: RTheme.colors.accent
+    val scoreFraction = remember(summary?.compatScore) {
+        summary?.compatScore
+            ?.filter { it.isDigit() || it == '.' }
+            ?.toFloatOrNull()
+            ?.let { raw -> if (raw > 1f) (raw / 100f).coerceIn(0f, 1f) else raw.coerceIn(0f, 1f) }
+    }
+    val interaction = remember { MutableInteractionSource() }
+
+    RSurface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                    Modifier
+                        .pressFeedback(interaction, pressedScale = 0.98f, hoverScale = 1.0f)
+                        .clip(RoundedCornerShape(26.dp))
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClick = onClick
+                        )
                 } else {
                     Modifier
                 }
             ),
-        shape = RoundedCornerShape(24.dp),
-        color = cardColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(26.dp),
+        color = cardColor
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            ratingColor.copy(alpha = if (summary != null) (if (dark) 0.14f else 0.08f) else 0f),
+                            Color.Transparent
+                        ),
+                        radius = 520f
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            OverlappingAvatarPair(
-                firstImage = currentAvatar,
-                firstName = currentUsername,
-                secondImage = otherAvatar,
-                secondName = otherUsername,
-                borderColor = cardColor,
-                avatarSize = 40.dp
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                OverlappingAvatarPair(
+                    firstImage = currentAvatar,
+                    firstName = currentUsername,
+                    secondImage = otherAvatar,
+                    secondName = otherUsername,
+                    borderColor = cardColor,
+                    avatarSize = 40.dp
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = "Taste overlap",
-                        style = MaterialTheme.typography.titleSmall.copy(
+                    RText(
+                        text = "TASTE OVERLAP",
+                        style = RTheme.type.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.9.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = RTheme.colors.inkMuted
                     )
-                    if (onClick != null) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                    RText(
+                        text = when {
+                            summary != null -> summary.rating
+                            loading -> "Comparing libraries…"
+                            error != null -> "Overlap unavailable"
+                            else -> "No shared history yet"
+                        },
+                        style = RTheme.type.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = RTheme.colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (summary?.compatScore != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ratingColor.copy(alpha = if (dark) 0.18f else 0.12f))
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RText(
+                            text = summary.compatScore,
+                            style = RTheme.type.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = ratingColor
                         )
                     }
+                } else if (onClick != null) {
+                    RIcon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = RTheme.colors.inkMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-                val subtitle = when {
-                    summary != null -> buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = ratingColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Medium
-                            )
-                        ) {
-                            append(summary.rating)
-                        }
-                        summary.sharedCount?.let {
-                            append(" · ${formatCount(it.toLong())} shared")
-                        }
-                    }
-                    loading -> buildAnnotatedString { append("Comparing libraries…") }
-                    error != null -> buildAnnotatedString { append("Overlap unavailable") }
-                    else -> buildAnnotatedString { append("No shared history yet") }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
-            if (summary?.compatScore != null) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = summary.compatScore,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 26.sp,
-                            lineHeight = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = ratingColor ?: MaterialTheme.colorScheme.primary
+            if (scoreFraction != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(RTheme.colors.surfaceHigh)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(scoreFraction.coerceAtLeast(0.04f))
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(ratingColor)
                     )
-                    Text(
-                        text = "compat",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            }
+
+            if (summary != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    RText(
+                        text = summary.sharedCount?.let {
+                            "${formatCount(it.toLong())} shared ${if (it == 1) "artist" else "artists"}"
+                        } ?: "Based on your listening history",
+                        style = RTheme.type.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = RTheme.colors.inkMuted
                     )
+                    if (onClick != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            RText(
+                                text = "Details",
+                                style = RTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = ratingColor
+                            )
+                            RIcon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = ratingColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1567,10 +1595,10 @@ private fun FriendMainTabBar(
                 val interaction = remember(tab) { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .pressFeedback(interaction, pressedScale = 0.97f, hoverScale = 1.015f)
                         .clip(RoundedCornerShape(8.dp))
-                        .pressTint(interaction, MaterialTheme.colorScheme.primary, maxAlpha = 0.10f)
+                        .pressTint(interaction, RTheme.colors.accent, maxAlpha = 0.10f)
                         .selectable(
                             selected = isSelected,
                             interactionSource = interaction,
@@ -1587,21 +1615,21 @@ private fun FriendMainTabBar(
                         modifier = Modifier.height(44.dp)
                     ) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
+                        RText(
                             text = tab.label,
-                            style = MaterialTheme.typography.titleSmall.copy(
+                            style = RTheme.type.titleSmall.copy(
                                 fontSize = 15.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             ),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) RTheme.colors.accent
+                            else RTheme.colors.inkMuted
                         )
                         Box(
                             modifier = Modifier
                                 .width(28.dp)
                                 .height(3.dp)
                                 .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary
+                                    if (isSelected) RTheme.colors.accent
                                     else Color.Transparent,
                                     RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
                                 )
@@ -1610,9 +1638,9 @@ private fun FriendMainTabBar(
                 }
             }
         }
-        HorizontalDivider(
+        RHairline(
             modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant
+            color = RTheme.colors.hairline
         )
     }
 }
@@ -1631,12 +1659,12 @@ private fun <T> SubOptionChipRow(
         items(options) { option ->
             val isSelected = option == selected
             val interaction = remember(option) { MutableInteractionSource() }
-            val pressColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+            val pressColor = if (isSelected) Color.White else RTheme.colors.ink
             Box(
                 modifier = Modifier
-                    .height(44.dp)
+                    .height(48.dp)
                     .pressFeedback(interaction, pressedScale = 0.95f, hoverScale = 1.02f)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .selectable(
                         selected = isSelected,
                         interactionSource = interaction,
@@ -1651,36 +1679,25 @@ private fun <T> SubOptionChipRow(
                         .height(34.dp)
                         .clip(RoundedCornerShape(50))
                         .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainer
+                            if (isSelected) RTheme.colors.accent
+                            else RTheme.colors.surfaceHigh
                         )
                         .pressTint(
                             interactionSource = interaction,
                             color = pressColor,
                             maxAlpha = if (isSelected) 0.12f else 0.08f
                         )
-                        .then(
-                            if (!isSelected) {
-                                Modifier.border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    RoundedCornerShape(50)
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    RText(
                         text = label(option),
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = RTheme.type.labelMedium.copy(
                             fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         ),
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isSelected) RTheme.colors.onAccent
+                        else RTheme.colors.inkMuted
                     )
                 }
             }
@@ -1698,8 +1715,7 @@ private fun CompactPeriodRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .background(RTheme.colors.surfaceRaised)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -1713,12 +1729,12 @@ private fun CompactPeriodRow(
                     .pressFeedback(interaction, pressedScale = 0.96f, hoverScale = 1.01f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest
+                        if (isSelected) RTheme.colors.surfaceHighest
                         else Color.Transparent
                     )
                     .pressTint(
                         interactionSource = interaction,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = RTheme.colors.ink,
                         maxAlpha = 0.08f
                     )
                     .selectable(
@@ -1730,13 +1746,13 @@ private fun CompactPeriodRow(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
+                RText(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
+                    style = RTheme.type.labelSmall.copy(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     ),
-                    color = if (isSelected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isSelected) RTheme.colors.ink
+                    else RTheme.colors.inkMuted
                 )
             }
         }
@@ -1751,23 +1767,23 @@ private fun CompareWithMeCard(
     currentUsername: String,
     filterLabel: String
 ) {
-    val friendColor = MaterialTheme.colorScheme.primary
-    val selfColor = MaterialTheme.colorScheme.tertiary
+    val friendColor = RTheme.colors.accent
+    val selfColor = RTheme.colors.amber
     val switchInteraction = remember { MutableInteractionSource() }
     val switchHovered by switchInteraction.collectIsHoveredAsState()
     val switchBackground by animateColorAsState(
         targetValue = if (switchHovered) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+            RTheme.colors.surfaceHigh.copy(alpha = 0.6f)
         } else {
             Color.Transparent
         },
         label = "compare-switch-background"
     )
-    Surface(
+    RSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = RTheme.colors.surfaceRaised,
+        border = BorderStroke(1.dp, RTheme.colors.hairline)
     ) {
         Column(
             modifier = Modifier
@@ -1778,13 +1794,13 @@ private fun CompareWithMeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .pressFeedback(switchInteraction, pressedScale = 0.985f, hoverScale = 1.0f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(switchBackground)
                     .pressTint(
                         interactionSource = switchInteraction,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = RTheme.colors.ink,
                         maxAlpha = 0.06f
                     )
                     .clickable(
@@ -1799,34 +1815,30 @@ private fun CompareWithMeCard(
                     modifier = Modifier.weight(1f).padding(end = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
+                    RText(
                         text = "Compare with me",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = RTheme.type.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = RTheme.colors.ink
                     )
-                    Text(
+                    RText(
                         text = if (checked) {
                             "Overlaying $currentUsername's listening fingerprint"
                         } else {
                             "Showing $friendLabel's stats only"
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.labelSmall,
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Switch(
+                RSwitch(
                     checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    )
+                    onCheckedChange = onCheckedChange
                 )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RHairline(color = RTheme.colors.hairline)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1848,9 +1860,9 @@ private fun CompareWithMeCard(
                                 .clip(CircleShape)
                                 .background(friendColor)
                         )
-                        Text(
+                        RText(
                             text = friendLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = RTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = friendColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1874,19 +1886,19 @@ private fun CompareWithMeCard(
                                 )
                             )
                         }
-                        Text(
+                        RText(
                             text = "You ($currentUsername)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = RTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = selfColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Text(
+                RText(
                     text = filterLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.labelSmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
@@ -1933,7 +1945,6 @@ private fun OverlappingAvatarPair(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FriendTasteOverlapSheet(
     currentUsername: String,
@@ -1945,19 +1956,12 @@ private fun FriendTasteOverlapSheet(
     onViewCommon: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dark = LocalResonanceDarkTheme.current
     val ratingColor = summary?.let { compatibilityTint(it.rating, dark) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1972,50 +1976,50 @@ private fun FriendTasteOverlapSheet(
                     firstName = currentUsername,
                     secondImage = friendAvatar,
                     secondName = friendLabel,
-                    borderColor = MaterialTheme.colorScheme.surfaceContainer,
+                    borderColor = RTheme.colors.surface,
                     avatarSize = 40.dp
                 )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
+                    RText(
                         text = "Taste overlap",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = RTheme.type.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = RTheme.colors.ink
                     )
-                    Text(
+                    RText(
                         text = "$currentUsername × $friendLabel",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodySmall,
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 summary?.compatScore?.let { score ->
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(
+                        RText(
                             text = score,
-                            style = MaterialTheme.typography.headlineSmall.copy(
+                            style = RTheme.type.headlineSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = ratingColor ?: MaterialTheme.colorScheme.primary
+                            color = ratingColor ?: RTheme.colors.accent
                         )
-                        Text(
+                        RText(
                             text = summary.rating,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ratingColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            style = RTheme.type.labelSmall,
+                            color = ratingColor ?: RTheme.colors.inkMuted
                         )
                     }
                 }
             }
 
             if (sharedArtists.isNotEmpty()) {
-                Surface(
+                RSurface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = RTheme.colors.surfaceHigh,
+                    border = BorderStroke(1.dp, RTheme.colors.hairline)
                 ) {
                     Column(
                         modifier = Modifier
@@ -2023,10 +2027,10 @@ private fun FriendTasteOverlapSheet(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        RText(
                             text = "Top shared artists (${formatCount(sharedArtists.size.toLong())})",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = RTheme.type.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = RTheme.colors.inkMuted
                         )
                         sharedArtists.take(5).forEachIndexed { idx, artist ->
                             Row(
@@ -2034,18 +2038,18 @@ private fun FriendTasteOverlapSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
+                                RText(
                                     text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelMedium.copy(
+                                    style = RTheme.type.labelMedium.copy(
                                         fontFeatureSettings = "tnum",
                                         fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = RTheme.colors.accent
                                 )
-                                Text(
+                                RText(
                                     text = artist,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = RTheme.type.bodyMedium,
+                                    color = RTheme.colors.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -2054,12 +2058,12 @@ private fun FriendTasteOverlapSheet(
                         }
                     }
                 }
-                Button(
+                RButton(
                     onClick = onViewCommon,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("View all shared artists")
+                    RText("View all shared artists")
                 }
             }
         }
@@ -2078,7 +2082,7 @@ private fun NowPlayingListRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val rowBackground by animateColorAsState(
-        targetValue = if (hovered) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+        targetValue = if (hovered) RTheme.colors.surface.copy(alpha = 0.72f)
         else Color.Transparent,
         label = "now-playing-row-background"
     )
@@ -2107,30 +2111,30 @@ private fun NowPlayingListRow(
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
+                RText(
                     text = track,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = RTheme.type.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = listOfNotNull(artist.takeIf { it.isNotBlank() }, album?.takeIf { it.isNotBlank() })
                         .joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text(
+            RText(
                 text = "Now",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary
+                style = RTheme.type.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = RTheme.colors.accent
             )
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }
@@ -2157,7 +2161,7 @@ private fun FriendRankedRow(
     val hovered by interaction.collectIsHoveredAsState()
     val rowBackground by animateColorAsState(
         targetValue = if (onClick != null && hovered) {
-            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+            RTheme.colors.surface.copy(alpha = 0.72f)
         } else {
             Color.Transparent
         },
@@ -2188,14 +2192,14 @@ private fun FriendRankedRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
+            RText(
                 text = rank.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(
+                style = RTheme.type.labelMedium.copy(
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
-                color = if (rank <= 3) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (rank <= 3) RTheme.colors.accent
+                else RTheme.colors.inkMuted,
                 modifier = Modifier.width(24.dp)
             )
             ArtworkImage(
@@ -2208,17 +2212,17 @@ private fun FriendRankedRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
+                RText(
                     text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = RTheme.type.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (supporting.isNotBlank()) {
-                    Text(
+                    RText(
                         text = supporting,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodySmall,
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2228,25 +2232,25 @@ private fun FriendRankedRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .background(RTheme.colors.accentContainer)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text(
+                    RText(
                         text = "Match",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary
+                        style = RTheme.type.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = RTheme.colors.accent
                     )
                 }
             } else if (item.plays > 0L) {
-                Text(
+                RText(
                     text = "${formatCount(item.plays)} plays",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }
@@ -2267,14 +2271,14 @@ private fun CommonArtistRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
+            RText(
                 text = rank.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(
+                style = RTheme.type.labelMedium.copy(
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum"
                 ),
-                color = if (rank <= 3) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (rank <= 3) RTheme.colors.accent
+                else RTheme.colors.inkMuted,
                 modifier = Modifier.width(24.dp)
             )
             if (!artwork.isNullOrBlank()) {
@@ -2288,21 +2292,21 @@ private fun CommonArtistRow(
                 Avatar(image = null, name = artist, size = 44.dp)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
+                RText(
                     text = artist,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = RTheme.type.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = "Both of you listen",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = RTheme.type.bodySmall,
+                    color = RTheme.colors.inkMuted
                 )
             }
         }
         if (showDivider) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            RHairline(color = app.resonance.ui.theme.dividerHairlineColor())
         }
     }
 }

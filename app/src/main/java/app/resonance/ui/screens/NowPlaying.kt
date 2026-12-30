@@ -32,16 +32,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import app.resonance.ui.kit.RButton
+import app.resonance.ui.kit.RGhostButton
+import app.resonance.ui.kit.RIcon
+import app.resonance.ui.kit.RModalSheet
+import app.resonance.ui.kit.RSurface
+import app.resonance.ui.kit.RText
+import app.resonance.ui.theme.RTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,12 +76,13 @@ fun InlineNowPlayingBlock(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val colors = MaterialTheme.colorScheme
+    val colors = RTheme.colors
     val cardColor by animateColorAsState(
-        targetValue = if (hovered) colors.surfaceContainerHigh else colors.surfaceContainer,
+        targetValue = if (hovered) colors.surfaceHigh else colors.surfaceRaised,
         label = "now-playing-card"
     )
-    val shape = RoundedCornerShape(16.dp)
+    val dark = app.resonance.ui.theme.LocalResonanceDarkTheme.current
+    val shape = RoundedCornerShape(22.dp)
     val angle = remember { Animatable(0f) }
     LaunchedEffect(isActive) {
         if (isActive) {
@@ -98,13 +96,12 @@ fun InlineNowPlayingBlock(
         }
     }
 
-    Surface(
+    RSurface(
         modifier = modifier
             .fillMaxWidth()
             .pressFeedback(interaction, pressedScale = 0.985f, hoverScale = 1.0f),
         shape = shape,
-        color = cardColor,
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        color = cardColor
     ) {
         Row(
             modifier = Modifier
@@ -115,7 +112,7 @@ fun InlineNowPlayingBlock(
                     role = Role.Button,
                     onClick = onClick
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
                 .semantics {
                     contentDescription =
                         "Now playing: $track by $artist. Tap for track details."
@@ -125,12 +122,9 @@ fun InlineNowPlayingBlock(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(50.dp)
                     .clip(CircleShape)
-                    .background(colors.surfaceContainerHighest)
-                    .border(1.dp, colors.outlineVariant, CircleShape)
-                    .padding(2.dp)
-                    .clip(CircleShape)
+                    .background(colors.surfaceHighest)
             ) {
                 ArtworkImage(
                     model = artwork,
@@ -146,30 +140,44 @@ fun InlineNowPlayingBlock(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RText(
+                        text = "Now Playing",
+                        style = RTheme.type.labelSmall.copy(
+                            fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            letterSpacing = androidx.compose.ui.unit.TextUnit(0.25f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.accent
+                    )
+                    EqualizerBars(
+                        color = if (dark) colors.accent else colors.accent.copy(alpha = 0.9f)
+                    )
+                }
+                RText(
                     text = track,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Medium
+                    style = RTheme.type.titleSmall.copy(
+                        fontWeight = FontWeight.Bold
                     ),
-                    color = colors.onSurface,
+                    color = colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
+                RText(
                     text = artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    style = RTheme.type.bodySmall,
+                    color = colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-
-            EqualizerBars(color = colors.primary)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendNowPlayingSheet(
     friendName: String,
@@ -182,7 +190,6 @@ fun FriendNowPlayingSheet(
     isLive: Boolean = true,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
 
     fun openStreamSearch() {
@@ -205,18 +212,12 @@ fun FriendNowPlayingSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
+    RModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .navigationBarsPadding(),
+                .padding(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -239,24 +240,24 @@ fun FriendNowPlayingSheet(
                         Spacer(Modifier.weight(1f))
                         if (isLive) EqualizerBars()
                     }
-                    Text(
+                    RText(
                         text = track,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                        style = RTheme.type.titleLarge.copy(fontWeight = FontWeight.Medium),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
+                    RText(
                         text = artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = RTheme.type.bodyMedium,
+                        color = RTheme.colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!album.isNullOrBlank()) {
-                        Text(
+                        RText(
                             text = album,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = RTheme.type.bodySmall,
+                            color = RTheme.colors.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -264,14 +265,14 @@ fun FriendNowPlayingSheet(
                 }
             }
 
-            Text(
+            RText(
                 text = if (isLive) {
                     "Playing now on $friendName (@$friendUsername)"
                 } else {
                     "Played by $friendName (@$friendUsername)"
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = RTheme.type.bodySmall,
+                color = RTheme.colors.inkMuted
             )
 
             Row(
@@ -279,26 +280,26 @@ fun FriendNowPlayingSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
+                RButton(
                     onClick = ::openStreamSearch,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(
+                    RIcon(
                         imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Open track")
+                    RText("Open track")
                 }
-                TextButton(
+                RGhostButton(
                     onClick = onDismiss,
-                    modifier = Modifier.heightIn(min = 44.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Close")
+                    RText("Close")
                 }
             }
         }

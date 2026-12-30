@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -74,13 +76,21 @@ fun LiquidGlassBackdropLayer(
     val shader = remember { LiquidGlassApi33.createShader() }
 
     val cornerPx = with(density) { cornerRadius.toPx() }
-    val refractionHeightPx = with(density) { 16.dp.toPx() }
-    val refractionAmountPx = with(density) { 26.dp.toPx() }
-    val dispersionPx = with(density) { 3.5.dp.toPx() }
-    // Keep blur subtle in Liquid Glass so refracted shapes remain crisp and glassy.
-    val effectiveBlurPx = with(density) { (blurRadiusDp * 0.35f).coerceIn(3f, 16f).dp.toPx() }
-    val vibrancy = if (darkTheme) 1.28f else 1.18f
-    val specularAlpha = if (darkTheme) 0.42f else 0.72f
+    // Wider, gentler meniscus yields genuine curved optical magnification instead of smearing.
+    val bezelWidthPx = with(density) { 22.dp.toPx() }
+    val refractionAmountPx = with(density) { 14.dp.toPx() }
+    val dispersionPx = with(density) { 1.15.dp.toPx() }
+    // Controlled soft blur keeps underlying colors vibrant while preventing harsh text clashing.
+    val effectiveBlurPx = with(density) { (blurRadiusDp * 0.48f).coerceIn(5f, 18f).dp.toPx() }
+    // Extra halo ensures meniscus refraction samples REAL neighboring content, never clamped borders.
+    val samplePaddingPx = ceil(refractionAmountPx + dispersionPx + 6f)
+
+    val vibrancy = if (darkTheme) 1.38f else 1.24f
+    val contrast = if (darkTheme) 1.04f else 1.02f
+    val keySpecularAlpha = if (darkTheme) 0.56f else 0.92f
+    val bounceSpecularAlpha = if (darkTheme) 0.22f else 0.46f
+    val innerShadowAlpha = if (darkTheme) 0.22f else 0.08f
+    val isDarkFlag = if (darkTheme) 1f else 0f
 
     Box(
         modifier = modifier
@@ -92,27 +102,42 @@ fun LiquidGlassBackdropLayer(
                 val widthInt = size.width.roundToInt()
                 val heightInt = size.height.roundToInt()
                 if (widthInt > 0 && heightInt > 0) {
-                    val dx = -(dockOriginInRoot.x - state.sourceOriginInRoot.x)
-                    val dy = -(dockOriginInRoot.y - state.sourceOriginInRoot.y)
+                    val padInt = samplePaddingPx.roundToInt()
+                    val paddedWidth = widthInt + padInt * 2
+                    val paddedHeight = heightInt + padInt * 2
+                    val dx = -(dockOriginInRoot.x - state.sourceOriginInRoot.x) + padInt
+                    val dy = -(dockOriginInRoot.y - state.sourceOriginInRoot.y) + padInt
+
                     dockLayer.renderEffect = LiquidGlassApi33.buildEffect(
                         shader = shader,
-                        width = size.width,
-                        height = size.height,
+                        panelWidth = size.width,
+                        panelHeight = size.height,
+                        paddingPx = padInt.toFloat(),
                         cornerRadiusPx = cornerPx,
-                        refractionHeightPx = refractionHeightPx,
+                        bezelWidthPx = bezelWidthPx,
                         refractionAmountPx = refractionAmountPx,
                         dispersionPx = dispersionPx,
                         blurPx = effectiveBlurPx,
                         tintColor = tintColor,
                         vibrancy = vibrancy,
-                        specularAlpha = specularAlpha
+                        contrast = contrast,
+                        keySpecularAlpha = keySpecularAlpha,
+                        bounceSpecularAlpha = bounceSpecularAlpha,
+                        innerShadowAlpha = innerShadowAlpha,
+                        isDark = isDarkFlag
                     ).asComposeRenderEffect()
-                    dockLayer.record(size = IntSize(widthInt, heightInt)) {
+
+                    dockLayer.record(size = IntSize(paddedWidth, paddedHeight)) {
                         translate(dx, dy) {
                             drawLayer(state.backdropLayer)
                         }
                     }
-                    drawLayer(dockLayer)
+
+                    clipRect(0f, 0f, size.width, size.height) {
+                        translate(left = -padInt.toFloat(), top = -padInt.toFloat()) {
+                            drawLayer(dockLayer)
+                        }
+                    }
                 }
             }
     )
@@ -124,20 +149,26 @@ private object LiquidGlassApi33 {
 
     fun buildEffect(
         shader: RuntimeShader,
-        width: Float,
-        height: Float,
+        panelWidth: Float,
+        panelHeight: Float,
+        paddingPx: Float,
         cornerRadiusPx: Float,
-        refractionHeightPx: Float,
+        bezelWidthPx: Float,
         refractionAmountPx: Float,
         dispersionPx: Float,
         blurPx: Float,
         tintColor: Color,
         vibrancy: Float,
-        specularAlpha: Float
+        contrast: Float,
+        keySpecularAlpha: Float,
+        bounceSpecularAlpha: Float,
+        innerShadowAlpha: Float,
+        isDark: Float
     ): RenderEffect {
-        shader.setFloatUniform("resolution", width, height)
+        shader.setFloatUniform("panelSize", panelWidth, panelHeight)
+        shader.setFloatUniform("padding", paddingPx)
         shader.setFloatUniform("cornerRadius", cornerRadiusPx)
-        shader.setFloatUniform("refractionHeight", refractionHeightPx)
+        shader.setFloatUniform("bezelWidth", bezelWidthPx)
         shader.setFloatUniform("refractionAmount", refractionAmountPx)
         shader.setFloatUniform("dispersion", dispersionPx)
         shader.setFloatUniform(
@@ -148,8 +179,14 @@ private object LiquidGlassApi33 {
             tintColor.alpha
         )
         shader.setFloatUniform("vibrancy", vibrancy)
-        shader.setFloatUniform("specularAlpha", specularAlpha)
+        shader.setFloatUniform("contrast", contrast)
+        shader.setFloatUniform("keySpecularAlpha", keySpecularAlpha)
+        shader.setFloatUniform("bounceSpecularAlpha", bounceSpecularAlpha)
+        shader.setFloatUniform("innerShadowAlpha", innerShadowAlpha)
+        shader.setFloatUniform("isDark", isDark)
 
+        // Apply Gaussian blur FIRST, then feed into the optical refraction shader so
+        // curved meniscus distortion bends silky color fields without aliasing or ghosting.
         val lensEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
         return if (blurPx >= 1f) {
             val blurEffect = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
@@ -161,14 +198,19 @@ private object LiquidGlassApi33 {
 
     private const val LIQUID_GLASS_AGSL = """
         uniform shader content;
-        uniform float2 resolution;
+        uniform float2 panelSize;
+        uniform float padding;
         uniform float cornerRadius;
-        uniform float refractionHeight;
+        uniform float bezelWidth;
         uniform float refractionAmount;
         uniform float dispersion;
         uniform float4 tintColor;
         uniform float vibrancy;
-        uniform float specularAlpha;
+        uniform float contrast;
+        uniform float keySpecularAlpha;
+        uniform float bounceSpecularAlpha;
+        uniform float innerShadowAlpha;
+        uniform float isDark;
 
         float sdRoundedBox(float2 p, float2 b, float r) {
             float2 q = abs(p) - b + float2(r);
@@ -176,46 +218,95 @@ private object LiquidGlassApi33 {
         }
 
         float2 sdNormal(float2 p, float2 b, float r) {
-            float eps = 1.5;
+            float eps = 1.2;
             float dx = sdRoundedBox(p + float2(eps, 0.0), b, r) - sdRoundedBox(p - float2(eps, 0.0), b, r);
             float dy = sdRoundedBox(p + float2(0.0, eps), b, r) - sdRoundedBox(p - float2(0.0, eps), b, r);
             float2 g = float2(dx, dy);
             float len = length(g);
-            return len > 0.0001 ? g / len : float2(0.0, 0.0);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
         }
 
-        half4 sampleContent(float2 coord) {
-            float2 clamped = clamp(coord, float2(1.0), resolution - float2(1.0));
+        half4 samplePadded(float2 coord) {
+            float2 maxCoord = panelSize + float2(padding * 2.0) - float2(1.0);
+            float2 clamped = clamp(coord, float2(1.0), maxCoord);
             return content.eval(clamped);
         }
 
+        float hash12(float2 p) {
+            float3 p3 = fract(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
         half4 main(float2 fragCoord) {
-            float2 halfSize = resolution * 0.5;
+            float2 localCoord = fragCoord - float2(padding);
+            float2 halfSize = panelSize * 0.5;
             float r = min(cornerRadius, min(halfSize.x, halfSize.y));
-            float2 p = fragCoord - halfSize;
+            float2 p = localCoord - halfSize;
             float sd = sdRoundedBox(p, halfSize, r);
 
-            float depth = clamp(-sd / max(refractionHeight, 1.0), 0.0, 1.0);
-            float bezelCurve = (1.0 - depth) * (1.0 - depth);
+            // Normalized depth inside the rounded glass meniscus (0 at outer edge, 1 inside flat core).
+            float t = clamp(-sd / max(bezelWidth, 1.0), 0.0, 1.0);
+            float oneMinusT = 1.0 - t;
+            // Spherical-dome lens profile: zero bend in center, silky steepening near rim.
+            float domeProfile = 1.0 - sqrt(max(1.0 - oneMinusT * oneMinusT, 0.0));
+            float refractionFactor = domeProfile * oneMinusT;
+
             float2 normal = sdNormal(p, halfSize, r);
+            // Pull pixels inward smoothly like a convex thick glass lens.
+            float2 baseOffset = -normal * refractionAmount * refractionFactor;
+            // Concentrate subtle chromatic aberration strictly along the curved meniscus.
+            float dispFactor = pow(oneMinusT, 2.2);
+            float2 dispOffset = normal * dispersion * dispFactor;
 
-            float2 baseOffset = -normal * refractionAmount * bezelCurve;
-            float2 dispOffset = normal * dispersion * bezelCurve;
-
-            half4 cR = sampleContent(fragCoord + baseOffset + dispOffset);
-            half4 cG = sampleContent(fragCoord + baseOffset);
-            half4 cB = sampleContent(fragCoord + baseOffset - dispOffset);
+            half4 cR = samplePadded(fragCoord + baseOffset + dispOffset);
+            half4 cG = samplePadded(fragCoord + baseOffset);
+            half4 cB = samplePadded(fragCoord + baseOffset - dispOffset);
             float3 rgb = float3(cR.r, cG.g, cB.b);
 
+            // Vibrancy boost preserves vivid album artwork tones through translucent glass.
             float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
-            rgb = clamp(mix(float3(luma), rgb, vibrancy), 0.0, 1.0);
+            rgb = mix(float3(luma), rgb, vibrancy);
+            // Gentle optical contrast & neutral glass tint.
+            rgb = (rgb - 0.5) * contrast + 0.5;
             rgb = mix(rgb, tintColor.rgb, tintColor.a);
 
-            float rimMask = smoothstep(2.5, 0.0, abs(sd + 1.0));
-            float lightAngle = clamp(0.60 - normal.y * 0.45 - normal.x * 0.15, 0.15, 1.0);
-            rgb += float3(rimMask * lightAngle * specularAlpha);
+            // Subtle convex internal caustic glow near the bottom half.
+            float innerDepth = smoothstep(0.0, 1.0, t) * (1.0 - smoothstep(0.0, 0.85, t));
+            float bottomLight = clamp(p.y / max(halfSize.y, 1.0), 0.0, 1.0);
+            rgb += float3(innerDepth * bottomLight * (isDark > 0.5 ? 0.045 : 0.11));
 
-            return half4(clamp(rgb, 0.0, 1.0), 1.0);
+            // Soft inner meniscus depth shadow for real physical glass thickness.
+            float aoMask = smoothstep(-2.0, -14.0, sd) * (1.0 - smoothstep(-14.0, -28.0, sd));
+            float topAo = clamp(0.5 - normal.y * 0.5, 0.0, 1.0);
+            rgb *= 1.0 - (aoMask * topAo * innerShadowAlpha * 0.45);
+
+            // Dual opposing Fresnel specular highlights along the curved edge.
+            float2 keyDir = normalize(float2(-0.42, -0.91));
+            float keyAlign = pow(clamp(dot(normal, keyDir), 0.0, 1.0), 2.2);
+            float bounceAlign = pow(clamp(dot(normal, -keyDir), 0.0, 1.0), 2.6);
+
+            float tightRim = smoothstep(2.0, 0.0, abs(sd + 0.85));
+            float softBezelRim = smoothstep(9.0, 0.0, abs(sd + 1.5)) * 0.24;
+            float baseRim = smoothstep(1.8, 0.0, abs(sd + 0.7)) * (isDark > 0.5 ? 0.16 : 0.34);
+
+            float specular =
+                (tightRim * keyAlign * keySpecularAlpha) +
+                (tightRim * bounceAlign * bounceSpecularAlpha) +
+                (softBezelRim * (keyAlign * 0.8 + bounceAlign * 0.5) * keySpecularAlpha) +
+                baseRim;
+
+            // Gentle micro-glaze across the upper face of the lens.
+            float topGlaze = smoothstep(0.1, -0.95, p.y / max(halfSize.y, 1.0));
+            rgb += float3(topGlaze * (isDark > 0.5 ? 0.04 : 0.12));
+
+            // Specular highlight addition + subtle anti-banding OLED dither.
+            rgb += float3(specular);
+            float dither = (hash12(fragCoord) - 0.5) * 0.006;
+            rgb = clamp(rgb + float3(dither), 0.0, 1.0);
+
+            return half4(rgb, 1.0);
         }
     """
 }
+
